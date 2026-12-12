@@ -138,7 +138,6 @@ fun HomeScreen(
                                     badgeText = "${AdhkarData.adhkarList["sleep"].orEmpty().size.toPersianDigits()} ذکر",
                                     icon = Icons.Default.Bedtime,
                                     accentColor = Color(0xFF59658F),
-                                    artworkRes = R.drawable.adhkar_sleep_card,
                                     modifier = Modifier.weight(1f),
                                     onClick = { viewModel.selectCategory("sleep") }
                                 )
@@ -147,7 +146,6 @@ fun HomeScreen(
                                     badgeText = "${AdhkarData.adhkarList["daily"].orEmpty().size.toPersianDigits()} ذکر",
                                     icon = Icons.Default.WbSunny,
                                     accentColor = Color(0xFF6B9678),
-                                    artworkRes = R.drawable.adhkar_daily_card,
                                     modifier = Modifier.weight(1f),
                                     onClick = { viewModel.selectCategory("daily") }
                                 )
