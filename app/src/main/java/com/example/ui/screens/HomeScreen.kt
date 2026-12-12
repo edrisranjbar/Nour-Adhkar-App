@@ -62,165 +62,164 @@ fun HomeScreen(
                 .padding(top = innerPadding.calculateTopPadding())
                 .padding(horizontal = 16.dp)
         ) {
-            // Keep the same search field mounted while typing so focus is preserved.
-            Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 16.dp)
-                    ) {
-                        item {
-                            Column {
-                                HomeSearchField(
-                                    query = searchQuery,
-                                    fontScale = fontScale,
-                                    onQueryChange = viewModel::updateSearchQuery
-                                )
-                                HomeSearchSuggestions(
-                                    query = searchQuery,
-                                    result = searchResults,
-                                    fontScale = fontScale,
-                                    onSelectCategory = { categoryId ->
-                                        focusManager.clearFocus()
-                                        viewModel.updateSearchQuery("")
-                                        viewModel.selectCategory(categoryId)
-                                    }
-                                )
-                            }
-                        }
-                        // 0. Daily Progress -> Streak and Activity Calendar
-                        item {
-                            StreakCalendarCard(
-                                viewModel = viewModel,
-                                fontScale = fontScale
-                            )
-                        }
+            HomeSearchField(
+                query = searchQuery,
+                fontScale = fontScale,
+                onQueryChange = viewModel::updateSearchQuery
+            )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(
+                        top = 16.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 16.dp
+                    )
+                ) {
+                    // 0. Daily Progress -> Streak and Activity Calendar
+                    item {
+                        StreakCalendarCard(
+                            viewModel = viewModel,
+                            fontScale = fontScale
+                        )
+                    }
 
-                        item { PrayerTimesCard(viewModel) }
+                    item { PrayerTimesCard(viewModel) }
 
-                        // 1. Special Daily Adhkar Header
-                        item {
-                            HomeSectionHeader(
-                                title = "اذکار و دعاها",
+                    // 1. Special Daily Adhkar Header
+                    item {
+                        HomeSectionHeader(
+                            title = "اذکار و دعاها",
+                            icon = Icons.Default.WbSunny,
+                            fontScale = fontScale,
+                            modifier = Modifier.padding(top = 6.dp),
+                            actionLabel = "بیشتر",
+                            onAction = { viewModel.selectTab("adhkar") }
+                        )
+                    }
+
+                    // 2. Special Daily Cards (Morning & Evening)
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // Morning Card
+                            SpecialAdhkarCard(
+                                title = "اذکار صبحگاه",
+                                badgeText = "${AdhkarData.adhkarList["morning"].orEmpty().size.toPersianDigits()} ذکر",
                                 icon = Icons.Default.WbSunny,
-                                fontScale = fontScale,
-                                modifier = Modifier.padding(top = 6.dp),
-                                actionLabel = "بیشتر",
-                                onAction = { viewModel.selectTab("adhkar") }
+                                accentColor = Color(0xFFD58B19),
+                                artworkRes = R.drawable.adhkar_morning_card,
+                                modifier = Modifier.weight(1f),
+                                onClick = { viewModel.selectCategory("morning") }
                             )
-                        }
 
-                        // 2. Special Daily Cards (Morning & Evening)
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                // Morning Card
-                                SpecialAdhkarCard(
-                                    title = "اذکار صبحگاه",
-                                    badgeText = "${AdhkarData.adhkarList["morning"].orEmpty().size.toPersianDigits()} ذکر",
-                                    icon = Icons.Default.WbSunny,
-                                    accentColor = Color(0xFFD58B19),
-                                    artworkRes = R.drawable.adhkar_morning_card,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { viewModel.selectCategory("morning") }
-                                )
-
-                                // Evening Card
-                                SpecialAdhkarCard(
-                                    title = "اذکار شامگاه",
-                                    badgeText = "${AdhkarData.adhkarList["evening"].orEmpty().size.toPersianDigits()} ذکر",
-                                    icon = Icons.Default.NightsStay,
-                                    accentColor = Color(0xFF53699A),
-                                    artworkRes = R.drawable.adhkar_evening_card,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { viewModel.selectCategory("evening") }
-                                )
-                            }
-                        }
-
-                        // Bedtime and daily adhkar share the row beneath morning and evening.
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                SpecialAdhkarCard(
-                                    title = "اذکار خواب",
-                                    badgeText = "${AdhkarData.adhkarList["sleep"].orEmpty().size.toPersianDigits()} ذکر",
-                                    icon = Icons.Default.Bedtime,
-                                    accentColor = Color(0xFF59658F),
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { viewModel.selectCategory("sleep") }
-                                )
-                                SpecialAdhkarCard(
-                                    title = "اذکار روزانه",
-                                    badgeText = "${AdhkarData.adhkarList["daily"].orEmpty().size.toPersianDigits()} ذکر",
-                                    icon = Icons.Default.WbSunny,
-                                    accentColor = Color(0xFF6B9678),
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { viewModel.selectCategory("daily") }
-                                )
-                            }
-                        }
-
-                        // 3. Daily verse based on the user's feeling
-                        item {
-                            EmotionalAyahCard(viewModel = viewModel, fontScale = fontScale)
-                        }
-
-                        // 4. Prayer collections are intentionally separate from general categories.
-                        item {
-                            HomeSectionHeader(
-                                title = "دعا و نیایش",
-                                icon = Icons.Default.MenuBook,
-                                fontScale = fontScale,
-                                modifier = Modifier.padding(top = 8.dp)
+                            // Evening Card
+                            SpecialAdhkarCard(
+                                title = "اذکار شامگاه",
+                                badgeText = "${AdhkarData.adhkarList["evening"].orEmpty().size.toPersianDigits()} ذکر",
+                                icon = Icons.Default.NightsStay,
+                                accentColor = Color(0xFF53699A),
+                                artworkRes = R.drawable.adhkar_evening_card,
+                                modifier = Modifier.weight(1f),
+                                onClick = { viewModel.selectCategory("evening") }
                             )
-                        }
-
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                SpecialAdhkarCard(
-                                    title = "دعاهای قرآنی",
-                                    badgeText = "${AdhkarData.adhkarList["quran_prayers"].orEmpty().size.toPersianDigits()} دعا",
-                                    icon = Icons.Default.MenuBook,
-                                    accentColor = Color(0xFF2E7D32),
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { viewModel.selectCategory("quran_prayers") }
-                                )
-                                SpecialAdhkarCard(
-                                    title = "دعاهایی از سنت رسول (ص)",
-                                    badgeText = "${AdhkarData.adhkarList["sunnah_prayers"].orEmpty().size.toPersianDigits()} دعا",
-                                    icon = Icons.Default.MenuBook,
-                                    accentColor = Color(0xFF6D4C41),
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { viewModel.selectCategory("sunnah_prayers") }
-                                )
-                            }
-                        }
-
-                        // Fast access to the five obligatory daily prayers.
-                        item {
-                            HomeObligatoryChecklist(
-                                viewModel = viewModel,
-                                fontScale = fontScale
-                            )
-                        }
-
-
-                        item {
-                            HomeQuickAccess(viewModel, fontScale, onOpenShortcut)
-                        }
-
-                        item {
-                            MonthlyActivityCard(viewModel = viewModel, fontScale = fontScale)
                         }
                     }
+
+                    // Bedtime and daily adhkar share the row beneath morning and evening.
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            SpecialAdhkarCard(
+                                title = "اذکار خواب",
+                                badgeText = "${AdhkarData.adhkarList["sleep"].orEmpty().size.toPersianDigits()} ذکر",
+                                icon = Icons.Default.Bedtime,
+                                accentColor = Color(0xFF59658F),
+                                modifier = Modifier.weight(1f),
+                                onClick = { viewModel.selectCategory("sleep") }
+                            )
+                            SpecialAdhkarCard(
+                                title = "اذکار روزانه",
+                                badgeText = "${AdhkarData.adhkarList["daily"].orEmpty().size.toPersianDigits()} ذکر",
+                                icon = Icons.Default.WbSunny,
+                                accentColor = Color(0xFF6B9678),
+                                modifier = Modifier.weight(1f),
+                                onClick = { viewModel.selectCategory("daily") }
+                            )
+                        }
+                    }
+
+                    // 3. Daily verse based on the user's feeling
+                    item {
+                        EmotionalAyahCard(viewModel = viewModel, fontScale = fontScale)
+                    }
+
+                    // 4. Prayer collections are intentionally separate from general categories.
+                    item {
+                        HomeSectionHeader(
+                            title = "دعا و نیایش",
+                            icon = Icons.Default.MenuBook,
+                            fontScale = fontScale,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            SpecialAdhkarCard(
+                                title = "دعاهای قرآنی",
+                                badgeText = "${AdhkarData.adhkarList["quran_prayers"].orEmpty().size.toPersianDigits()} دعا",
+                                icon = Icons.Default.MenuBook,
+                                accentColor = Color(0xFF2E7D32),
+                                modifier = Modifier.weight(1f),
+                                onClick = { viewModel.selectCategory("quran_prayers") }
+                            )
+                            SpecialAdhkarCard(
+                                title = "دعاهایی از سنت رسول (ص)",
+                                badgeText = "${AdhkarData.adhkarList["sunnah_prayers"].orEmpty().size.toPersianDigits()} دعا",
+                                icon = Icons.Default.MenuBook,
+                                accentColor = Color(0xFF6D4C41),
+                                modifier = Modifier.weight(1f),
+                                onClick = { viewModel.selectCategory("sunnah_prayers") }
+                            )
+                        }
+                    }
+
+                    // Fast access to the five obligatory daily prayers.
+                    item {
+                        HomeObligatoryChecklist(
+                            viewModel = viewModel,
+                            fontScale = fontScale
+                        )
+                    }
+
+
+                    item {
+                        HomeQuickAccess(viewModel, fontScale, onOpenShortcut)
+                    }
+
+                    item {
+                        MonthlyActivityCard(viewModel = viewModel, fontScale = fontScale)
+                    }
+                }
+                // Overlay suggestions so their size changes never move dashboard items.
+                HomeSearchSuggestions(
+                    query = searchQuery,
+                    result = searchResults,
+                    fontScale = fontScale,
+                    onSelectCategory = { categoryId ->
+                        focusManager.clearFocus()
+                        viewModel.updateSearchQuery("")
+                        viewModel.selectCategory(categoryId)
+                    }
+                )
             }
         }
     }
