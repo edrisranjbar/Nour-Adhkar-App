@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
@@ -48,8 +49,9 @@ fun HomeScreen(
     onOpenShortcut: (String) -> Unit = { viewModel.selectTab(it) }
 ) {
     val searchQuery by viewModel.searchQuery.collectAsState()
-    val searchResults by viewModel.searchResults.collectAsState(initial = emptyList())
+    val searchResults by viewModel.searchResults.collectAsState()
     val fontScale by viewModel.fontScale.collectAsState()
+    val focusManager = LocalFocusManager.current
 
     // Wrap the entire screen in Right-To-Left direction for authentic Persian UI
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -60,20 +62,31 @@ fun HomeScreen(
                 .padding(top = innerPadding.calculateTopPadding())
                 .padding(horizontal = 16.dp)
         ) {
-            // Content Area - Switch between Search Results and Main Dashboard
+            // Keep the same search field mounted while typing so focus is preserved.
             Box(modifier = Modifier.fillMaxSize()) {
-                if (searchQuery.isEmpty()) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 16.dp)
                     ) {
                         item {
-                            HomeSearchField(
-                                query = searchQuery,
-                                fontScale = fontScale,
-                                onQueryChange = viewModel::updateSearchQuery
-                            )
+                            Column {
+                                HomeSearchField(
+                                    query = searchQuery,
+                                    fontScale = fontScale,
+                                    onQueryChange = viewModel::updateSearchQuery
+                                )
+                                HomeSearchSuggestions(
+                                    query = searchQuery,
+                                    result = searchResults,
+                                    fontScale = fontScale,
+                                    onSelectCategory = { categoryId ->
+                                        focusManager.clearFocus()
+                                        viewModel.updateSearchQuery("")
+                                        viewModel.selectCategory(categoryId)
+                                    }
+                                )
+                            }
                         }
                         // 0. Daily Progress -> Streak and Activity Calendar
                         item {
@@ -208,24 +221,6 @@ fun HomeScreen(
                             MonthlyActivityCard(viewModel = viewModel, fontScale = fontScale)
                         }
                     }
-                } else {
-                    SearchResultsView(
-                        results = searchResults,
-                        fontScale = fontScale,
-                        bottomPadding = innerPadding.calculateBottomPadding() + 16.dp,
-                        searchHeader = {
-                            HomeSearchField(
-                                query = searchQuery,
-                                fontScale = fontScale,
-                                onQueryChange = viewModel::updateSearchQuery
-                            )
-                        },
-                        onResultClick = { catId ->
-                            viewModel.selectCategory(catId)
-                            viewModel.updateSearchQuery("")
-                        }
-                    )
-                }
             }
         }
     }
