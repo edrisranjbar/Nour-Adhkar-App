@@ -24,9 +24,8 @@ sadness to feeling overwhelmed. No mood identifiers or reminder schedules change
 - Every entry contains exactly one verse. The old `sad-94-5` ID is retained but
   now contains 94:5 only; 94:6 is mentioned as adjacent context. 20:25 and 20:26
   remain two verses of the same continuous prayer, not separate prescribed rituals.
-- Editorial context/reflection is shown separately below the translator credit,
-  headed «تأمل در آیه», in the existing Persian/Dari translation view. It is not
-  part of the credited translation. Other language visibility remains unchanged.
+- The Home card shows the verse, its reference, and the complete Persian/Dari
+  translation when enabled for the current language.
 - Text wraps naturally; no line limit or fixed height truncates a complete verse.
 - Mood matching is editorial, not a claim of a prescribed religious treatment,
   a special repetition count, or a guaranteed medical or material outcome.
