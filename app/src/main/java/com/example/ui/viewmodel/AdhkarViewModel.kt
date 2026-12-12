@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AdhkarDatabase
@@ -15,6 +16,8 @@ import com.example.audio.ChecklistCompletionSound
 import com.example.data.local.DhikrProgressEntity
 import com.example.data.local.TasbihSessionEntity
 import com.example.data.model.AdhkarData
+import com.example.data.model.AdhkarSearchIndex
+import com.example.data.model.AdhkarSearchResult
 import com.example.data.model.AyahOfTheDay
 import com.example.data.model.DhikrItem
 import com.example.data.model.EmotionalAyah
@@ -24,7 +27,9 @@ import com.example.data.repository.PreferenceRepository
 import com.example.data.repository.QazaRepository
 import com.example.notifications.AdhkarNotificationManager
 import com.example.qaza.FastingState
+import com.example.ui.language.text
 import com.example.widget.ChecklistWidgetProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -32,8 +37,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -279,27 +286,14 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
     val allProgress: StateFlow<List<DhikrProgressEntity>> = repository.getAllProgress()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Search Results for global search
-    val searchResults: Flow<List<Pair<String, DhikrItem>>> = kotlinx.coroutines.flow.combine(_searchQuery, _appLanguage) { query, language -> query to language }.flatMapLatest { (query, language) ->
-        if (query.isBlank()) {
-            flowOf(emptyList())
-        } else {
-            // Flatten all categories with their titles to find matching dhikrs
-            val flows = AdhkarData.adhkarList.map { (catId, items) ->
-                repository.getAdhkarByCategory(catId).stateIn(viewModelScope, SharingStarted.Eagerly, items)
-            }
-            // Simple mapping since flows are local
-            flowOf(
-                AdhkarData.adhkarList.flatMap { (catId, items) ->
-                    val catTitle = AdhkarData.categories.find { it.id == catId }?.title ?: ""
-                    items.filter { 
-                        it.arabicText.contains(query, ignoreCase = true) || 
-                        (language.showPersianTranslation && it.persianTranslation.contains(query, ignoreCase = true))
-                    }.map { catTitle to it }
-                }
-            )
+    private val searchIndex = snapshotFlow { AdhkarData.categories to AdhkarData.adhkarList }
+        .combine(_appLanguage) { (categories, items), language ->
+            AdhkarSearchIndex(categories, items, language::text, language.showPersianTranslation)
         }
-    }
+
+    internal val searchResults = _searchQuery.combine(searchIndex) { query, index -> index.search(query) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdhkarSearchResult())
 
     // Missed fasts (qaza)
     private val qazaRepository = QazaRepository(application)
