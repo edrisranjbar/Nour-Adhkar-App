@@ -5,9 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -98,8 +96,6 @@ private val AchievementCanvas: Color
     @Composable @ReadOnlyComposable get() = if (isDark) MaterialTheme.colorScheme.background else Color(0xFFFBF7ED)
 private val AchievementSurface: Color
     @Composable @ReadOnlyComposable get() = if (isDark) MaterialTheme.colorScheme.surfaceContainer else Color(0xFFFFFDF7)
-private val AchievementSurfaceWarm: Color
-    @Composable @ReadOnlyComposable get() = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF7F0DF)
 private val AchievementBorder: Color
     @Composable @ReadOnlyComposable get() = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE8DFC9)
 private val AchievementText: Color
@@ -113,10 +109,6 @@ private val RewardGold = Color(0xFFF2C94C)
 private val AchievementTrack: Color
     @Composable @ReadOnlyComposable get() = if (isDark) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFE9E2D3)
 
-private enum class AchievementFilter(val label: String) {
-    All("همه"), Consistency("استمرار"), Tasks("اعمال روزانه"), Dhikr("اذکار")
-}
-
 private val ShieldShape = GenericShape { size, _ ->
     moveTo(size.width * 0.5f, 0f)
     lineTo(size.width, size.height * 0.18f)
@@ -129,7 +121,6 @@ private val ShieldShape = GenericShape { size, _ ->
 
 private data class Achievement(
     val id: String,
-    val filter: AchievementFilter,
     val title: String,
     val description: String,
     val progress: Int,
@@ -155,13 +146,11 @@ fun AchievementsScreen(
     val checklistDays by viewModel.checklistCompletionCounts.collectAsState()
     val tasbihSessions by viewModel.recentTasbihSessions.collectAsState()
     var selected by remember { mutableStateOf<Achievement?>(null) }
-    var filter by remember { mutableStateOf(AchievementFilter.All) }
     var celebration by remember { mutableStateOf<Achievement?>(null) }
 
     val achievements = listOf(
         Achievement(
             id = "consistency",
-            filter = AchievementFilter.Consistency,
             title = "همراه پیوسته",
             description = "در روزهای بیشتری با اذکار نور همراه باش",
             progress = activityDays.size,
@@ -172,7 +161,6 @@ fun AchievementsScreen(
         ),
         Achievement(
             id = "tasks",
-            filter = AchievementFilter.Tasks,
             title = "همراه عبادت روزانه",
             description = "کارهای چک‌لیست روزانه را کامل کن",
             progress = checklistDays.values.sum(),
@@ -183,7 +171,6 @@ fun AchievementsScreen(
         ),
         Achievement(
             id = "dhikr",
-            filter = AchievementFilter.Dhikr,
             title = "ذاکر پرتلاش",
             description = "ذکرهایت را با ذکرشمار ثبت کن",
             progress = tasbihSessions.sumOf { it.count },
@@ -231,11 +218,7 @@ fun AchievementsScreen(
                         .maxByOrNull { it.progress / it.nextTarget.toFloat() }
                 )
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                AchievementFilters(selected = filter, onSelected = { filter = it })
-            }
-            val visible = if (filter == AchievementFilter.All) achievements else achievements.filter { it.filter == filter }
-            items(visible, key = Achievement::id) { achievement ->
+            items(achievements, key = Achievement::id) { achievement ->
                 AchievementTile(achievement = achievement, onClick = { selected = achievement })
             }
         }
@@ -269,36 +252,6 @@ private fun AchievementsTopBar(onBack: () -> Unit) {
             fontWeight = FontWeight.Bold,
             color = AchievementText
         )
-    }
-}
-
-@Composable
-private fun AchievementFilters(selected: AchievementFilter, onSelected: (AchievementFilter) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        AchievementFilter.entries.forEach { item ->
-            val active = item == selected
-            Surface(
-                modifier = Modifier
-                    .heightIn(min = 40.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable(role = Role.Tab) { onSelected(item) },
-                shape = RoundedCornerShape(20.dp),
-                color = if (active) AchievementEmerald else AchievementSurfaceWarm,
-                border = if (active) null else BorderStroke(1.dp, AchievementBorder)
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)) {
-                    Text(
-                        item.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = if (active) Color.White else AchievementMuted
-                    )
-                }
-            }
-        }
     }
 }
 
