@@ -1,0 +1,66 @@
+name: iOS
+on:
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  push:
+    branches: ["feat/ios-swiftui", "main"]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep -i xcode || true
+          sudo xcode-select -s /Applications/Xcode.app || true
+          xcodebuild -version
+          swift --version
+      - name: Generate app icon (1024) from marketing asset
+        working-directory: ios
+        run: sh Scripts/make-icon.sh && ls -la NourAdhkar/Assets.xcassets/AppIcon.appiconset/
+      - name: Fetch bundled Quran text (offline)
+        working-directory: ios
+        continue-on-error: true
+        run: sh Scripts/fetch-quran.sh || echo "quran fetch skipped/failed, app downloads+caches on first use"
+      - name: Fetch bundled cities database (offline)
+        working-directory: ios
+        continue-on-error: true
+        run: sh Scripts/fetch-cities.sh || echo "cities fetch skipped, app downloads+caches on first use"
+      - name: Prepare adhan notification sound
+        working-directory: ios
+        continue-on-error: true
+        run: sh Scripts/prepare-adhan.sh || echo "adhan sound skipped, default notification sound used"
+      - name: Build (simulator, no signing)
+        working-directory: ios
+        run: |
+          xcodebuild build \
+            -project NourAdhkar.xcodeproj \
+            -scheme NourAdhkar \
+            -destination "generic/platform=iOS Simulator" \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build.log
+          grep -E "BUILD (SUCCEEDED|FAILED)" build.log
+      - name: Upload build log and icon
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build
+          path: |
+            ios/build.log
+            ios/NourAdhkar/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          if-no-files-found: ignore
+      - name: Commit generated icon back to branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/ios-swiftui'
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ios/NourAdhkar/Assets.xcassets/AppIcon.appiconset/AppIcon.png || true
+          git diff --cached --quiet || git commit -m "chore(ios): add generated 1024 app icon [skip ci]"
+          git push || echo "icon commit-back skipped"
