@@ -1,0 +1,95 @@
+name: iOS
+# Enable: move this file to .github/workflows/ios.yml (GitHub App used by Muse
+# lacks workflows permission, so it ships here). Then every PR/push builds the
+# app, boots an iOS simulator, installs + launches it, and uploads a screenshot.
+on:
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  push:
+    branches: ["feat/ios-swiftui", "main"]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build-and-simulator:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep -i xcode || true
+          sudo xcode-select -s /Applications/Xcode.app || true
+          xcodebuild -version; swift --version
+      - name: Generate app icon (1024) from marketing asset
+        working-directory: ios
+        run: sh Scripts/make-icon.sh && ls -la NourAdhkar/Assets.xcassets/AppIcon.appiconset/
+      - name: Fetch bundled Quran, tafsir, cities, adhan (offline)
+        working-directory: ios
+        continue-on-error: true
+        run: |
+          sh Scripts/fetch-quran.sh || echo "quran fetch failed, app downloads+caches"
+          sh Scripts/fetch-cities.sh || echo "cities fetch failed, app downloads+caches"
+          REQUIRE_CAF=1 sh Scripts/prepare-adhan.sh || sh Scripts/prepare-adhan.sh || echo "adhan skipped"
+      - name: Build for simulator (no signing)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project NourAdhkar.xcodeproj \
+            -scheme NourAdhkar \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log
+          grep -E "BUILD (SUCCEEDED|FAILED)" build.log
+      - name: Boot simulator, install, launch, screenshot
+        working-directory: ios
+        run: |
+          set -x
+          xcrun simctl list devices available | tee simulators.log
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)
+          for runtime,devs in d['devices'].items():
+              if 'iOS' not in runtime: continue
+              for dev in devs:
+                  if dev.get('isAvailable') and 'iPhone' in dev['name']:
+                      print(dev['udid']); raise SystemExit
+          ")
+          echo "Simulator UDID: $UDID" | tee -a simulators.log
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          APP=$(find DerivedData/Build/Products -name "NourAdhkar.app" -path "*iphonesimulator*" | head -1)
+          echo "App: $APP"
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" ir.adhkar.app | tee launch.log
+          sleep 8
+          xcrun simctl io "$UDID" screenshot simulator-home.png
+          xcrun simctl spawn "$UDID" log show --last 2m --predicate 'process == "NourAdhkar"' > simulator-app.log 2>&1 || true
+          ls -la simulator-home.png launch.log
+      - name: Upload build log, screenshot, icon
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator
+          path: |
+            ios/build.log
+            ios/launch.log
+            ios/simulators.log
+            ios/simulator-home.png
+            ios/simulator-app.log
+            ios/NourAdhkar/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          if-no-files-found: ignore
+      - name: Commit generated icon back to branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/ios-swiftui'
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ios/NourAdhkar/Assets.xcassets/AppIcon.appiconset/AppIcon.png || true
+          git diff --cached --quiet || git commit -m "chore(ios): add generated 1024 app icon [skip ci]"
+          git push || echo "icon commit-back skipped"
