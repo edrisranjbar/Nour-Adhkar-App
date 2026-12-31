@@ -15,16 +15,16 @@
   };
   AA100003 /* Exceptions */ = {
    isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-   membershipExceptions = (Info.plist,);
+   membershipExceptions = (Info.plist, NourAdhkar.entitlements);
    target = AA100010 /* NourAdhkar */;
   };
-  AA100004 = {isa = PBXGroup; children = (AA100002, AA100001); sourceTree = "<group>"; };
+  AA100004 = {isa = PBXGroup; children = (AA100002, AA200002, AA100001, AA200001); sourceTree = "<group>"; };
   AA100010 /* NourAdhkar */ = {
    isa = PBXNativeTarget;
    buildConfigurationList = AA100020;
-   buildPhases = (AA100011, AA100012, AA100013);
+   buildPhases = (AA100011, AA100012, AA100013, AA100014);
    buildRules = ();
-   dependencies = ();
+   dependencies = (AA100016,);
    fileSystemSynchronizedGroups = (AA100002,);
    name = NourAdhkar;
    productName = NourAdhkar;
@@ -36,22 +36,23 @@
   AA100013 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
   AA100030 /* Project object */ = {
    isa = PBXProject;
-   attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; TargetAttributes = {AA100010 = {CreatedOnToolsVersion = 16.0;};};};
+   attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; TargetAttributes = {AA100010 = {CreatedOnToolsVersion = 16.0;}; AA200010 = {CreatedOnToolsVersion = 16.0;};};};
    buildConfigurationList = AA100021;
    compatibilityVersion = "Xcode 14.0";
    developmentRegion = fa;
    hasScannedForEncodings = 0;
-   knownRegions = (en, fa, ar, Base);
+   knownRegions = (en, fa, ar, ur, ckb, prs, Base);
    mainGroup = AA100004;
    productRefGroup = AA100004;
    projectDirPath = "";
    projectRoot = "";
-   targets = (AA100010,);
+   targets = (AA100010, AA200010);
   };
   AA100020 = {isa = PBXConfigurationList; buildConfigurations = (AA100022, AA100023); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
   AA100021 = {isa = PBXConfigurationList; buildConfigurations = (AA100024, AA100025); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
   AA100022 = {isa = XCBuildConfiguration; buildSettings = {
     ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+    CODE_SIGN_ENTITLEMENTS = NourAdhkar/NourAdhkar.entitlements;
     CODE_SIGN_STYLE = Automatic;
     CURRENT_PROJECT_VERSION = 1;
     ENABLE_PREVIEWS = YES;
@@ -67,6 +68,7 @@
    }; name = Debug; };
   AA100023 = {isa = XCBuildConfiguration; buildSettings = {
     ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+    CODE_SIGN_ENTITLEMENTS = NourAdhkar/NourAdhkar.entitlements;
     CODE_SIGN_STYLE = Automatic;
     CURRENT_PROJECT_VERSION = 1;
     ENABLE_PREVIEWS = YES;
@@ -82,6 +84,65 @@
    }; name = Release; };
   AA100024 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0;}; name = Debug; };
   AA100025 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0;}; name = Release; };
+
+  AA200001 /* NourAdhkarWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NourAdhkarWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+  AA200002 /* NourAdhkarWidgets */ = {
+   isa = PBXFileSystemSynchronizedRootGroup;
+   exceptions = (AA200003,);
+   explicitFileTypes = {};
+   explicitFolders = ();
+   path = NourAdhkarWidgets;
+   sourceTree = "<group>";
+  };
+  AA200003 = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Info.plist, NourAdhkarWidgets.entitlements); target = AA200010; };
+  AA200010 /* NourAdhkarWidgets */ = {
+   isa = PBXNativeTarget;
+   buildConfigurationList = AA200020;
+   buildPhases = (AA200011, AA200012, AA200013);
+   buildRules = ();
+   dependencies = ();
+   fileSystemSynchronizedGroups = (AA200002,);
+   name = NourAdhkarWidgets;
+   productName = NourAdhkarWidgets;
+   productReference = AA200001;
+   productType = "com.apple.product-type.app-extension";
+  };
+  AA200011 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  AA200012 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  AA200013 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  AA100014 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (AA100015,); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+  AA100015 = {isa = PBXBuildFile; fileRef = AA200001; settings = {ATTRIBUTES = (RemoveHeadersOnCopy,);}; };
+  AA100016 = {isa = PBXTargetDependency; target = AA200010; targetProxy = AA100017; };
+  AA100017 = {isa = PBXContainerItemProxy; containerPortal = AA100030; proxyType = 1; remoteGlobalIDString = AA200010; remoteInfo = NourAdhkarWidgets; };
+  AA200020 = {isa = XCConfigurationList; buildConfigurations = (AA200022, AA200023); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  AA200022 = {isa = XCBuildConfiguration; buildSettings = {
+    CODE_SIGN_ENTITLEMENTS = NourAdhkarWidgets/NourAdhkarWidgets.entitlements;
+    CODE_SIGN_STYLE = Automatic;
+    CURRENT_PROJECT_VERSION = 1;
+    GENERATE_INFOPLIST_FILE = NO;
+    INFOPLIST_FILE = NourAdhkarWidgets/Info.plist;
+    IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+    MARKETING_VERSION = 4.2.0;
+    PRODUCT_BUNDLE_IDENTIFIER = ir.adhkar.app.widgets;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SKIP_INSTALL = YES;
+    SWIFT_VERSION = 5.0;
+    TARGETED_DEVICE_FAMILY = "1,2";
+   }; name = Debug; };
+  AA200023 = {isa = XCBuildConfiguration; buildSettings = {
+    CODE_SIGN_ENTITLEMENTS = NourAdhkarWidgets/NourAdhkarWidgets.entitlements;
+    CODE_SIGN_STYLE = Automatic;
+    CURRENT_PROJECT_VERSION = 1;
+    GENERATE_INFOPLIST_FILE = NO;
+    INFOPLIST_FILE = NourAdhkarWidgets/Info.plist;
+    IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+    MARKETING_VERSION = 4.2.0;
+    PRODUCT_BUNDLE_IDENTIFIER = ir.adhkar.app.widgets;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SKIP_INSTALL = YES;
+    SWIFT_VERSION = 5.0;
+    TARGETED_DEVICE_FAMILY = "1,2";
+   }; name = Release; };
  };
  rootObject = AA100030;
 }

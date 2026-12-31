@@ -73,6 +73,8 @@ struct SettingsView: View {
     @State private var draft = PrayerPlace()
     @State private var draftLoaded = false
     @State private var placeSaved = false
+    @StateObject private var citySearch = CitySearch()
+    @State private var cityQuery = ""
 
     private let timeZones = [
         "Asia/Tehran", "Asia/Kabul", "Asia/Dubai", "Asia/Riyadh", "Asia/Qatar",
@@ -158,12 +160,23 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, 4)
         }
-        Section("زبان و تقویم") {
-            Picker("زبان برنامه", selection: $store.language) {
-                Text("فارسی").tag("fa")
-                Text("العربية").tag("ar")
-                Text("English").tag("en")
+        Section(header: Text(L10n.t("settings.language_calendar", language: store.language))) {
+            Picker(selection: $store.language) {
+                ForEach(L10n.supportedCodes, id: \.self) { code in
+                    Text(L10n.nativeName(code)).tag(code)
+                }
+            } label: {
+                Text(L10n.t("settings.language", language: store.language))
             }
+            .onChange(of: store.language) { _, newValue in
+                // AppStore persists `language` in its own blob; mirror it to the
+                // plain `app_language` default L10n reads (same key as Android).
+                // Applied live: NourAdhkarApp derives locale/layoutDirection and
+                // tab labels from store.language, so no restart is needed.
+                UserDefaults.standard.set(L10n.normalize(newValue), forKey: "app_language")
+            }
+            Text(L10n.t("settings.language_note", language: store.language))
+                .font(.caption).foregroundStyle(.secondary)
             Stepper("اصلاح تاریخ قمری: \(store.hijriOffset > 0 ? "+" : "")\(faNum(String(store.hijriOffset))) روز",
                     value: $store.hijriOffset, in: -2...2)
             Text("اگر تاریخ قمری محل شما با تقویم ام‌القری یک روز تفاوت دارد، از اینجا اصلاح کنید.")
@@ -238,6 +251,14 @@ struct SettingsView: View {
     private var prayerSection: some View {
         Section("موقعیت") {
             TextField("نام شهر", text: $draft.name)
+            TextField("جست‌وجوی شهر (آفلاین)", text: $cityQuery)
+                .onChange(of: cityQuery) { _, q in Task { await citySearch.loadIfNeeded(); citySearch.search(q) } }
+            if citySearch.loading { ProgressView() }
+            ForEach(citySearch.results) { city in
+                Button("\(city.name)، \(city.country)") {
+                    draft.name = city.name; draft.latitude = city.latitude; draft.longitude = city.longitude; draft.timeZoneID = city.timeZoneID; cityQuery = ""; citySearch.results = []; placeSaved = false
+                }
+            }
             HStack {
                 Text("عرض جغرافیایی").foregroundStyle(.secondary)
                 Spacer()

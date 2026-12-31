@@ -1,5 +1,4 @@
 import SwiftUI
-import AVFoundation
 
 // MARK: - Surah catalogue (Persian name + ayah count, mushaf order)
 
@@ -61,107 +60,8 @@ private func quranNormalized(_ s: String) -> String {
     })
 }
 
-// MARK: - Quran text download / cache / parse
-
-private struct QuranAyahText: Identifiable, Hashable, Sendable {
-    let surah: Int
-    let number: Int
-    let arabic: String
-    let translation: String
-    var id: String { "\(surah):\(number)" }
-}
-
-private final class TanzilXMLDelegate: NSObject, XMLParserDelegate {
-    var ayat: [Int: [(Int, String)]] = [:]
-    private var surah = 0
-    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
-                qualifiedName qName: String?, attributes attributeDict: [String: String]) {
-        if elementName == "sura" {
-            surah = Int(attributeDict["index"] ?? "") ?? 0
-        } else if elementName == "aya", surah > 0,
-                  let n = Int(attributeDict["index"] ?? ""), let text = attributeDict["text"] {
-            ayat[surah, default: []].append((n, text))
-        }
-    }
-}
-
-@MainActor
-private final class QuranTextStore: ObservableObject {
-    static let shared = QuranTextStore()
-    @Published private(set) var isLoading = false
-    @Published private(set) var errorMessage: String?
-    private var cache: [Int: [QuranAyahText]] = [:]
-    private var loadTask: Task<Void, Never>?
-
-    private static let xmlURL = URL(string: "https://raw.githubusercontent.com/edrisranjbar/Nour-Adhkar-App/main/app/src/main/assets/quran/tanzil-uthmani.xml")!
-    private static let translationURL = URL(string: "https://raw.githubusercontent.com/edrisranjbar/Nour-Adhkar-App/main/app/src/main/assets/quran/translation-fa-khorramdel.txt")!
-
-    func ayat(surah: Int) -> [QuranAyahText]? { cache[surah] }
-    var isReady: Bool { !cache.isEmpty }
-
-    func loadIfNeeded(force: Bool = false) {
-        if isLoading || (isReady && !force) { return }
-        isLoading = true
-        errorMessage = nil
-        loadTask?.cancel()
-        loadTask = Task { [weak self] in
-            do {
-                let parsed = try await Self.downloadAndParse(force: force)
-                guard let self, !Task.isCancelled else { return }
-                self.cache = parsed
-                self.isLoading = false
-            } catch {
-                guard let self, !Task.isCancelled else { return }
-                self.isLoading = false
-                self.errorMessage = "دریافت متن قرآن ممکن نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید."
-            }
-        }
-    }
-
-    /// Downloads both files once into Application Support, then reads from disk.
-    private nonisolated static func downloadAndParse(force: Bool) async throws -> [Int: [QuranAyahText]] {
-        let dir = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                              appropriateFor: nil, create: true)
-            .appendingPathComponent("NourAdhkar/quran", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let xmlData = try await cachedData(url: xmlURL, file: dir.appendingPathComponent("tanzil-uthmani.xml"), force: force)
-        let faData = try await cachedData(url: translationURL, file: dir.appendingPathComponent("translation-fa-khorramdel.txt"), force: force)
-        return try await Task.detached(priority: .userInitiated) {
-            // Translation lines: "surah|ayah|text" (comment lines start with #).
-            var translations: [String: String] = [:]
-            if let text = String(data: faData, encoding: .utf8) {
-                for line in text.split(separator: "\n") where !line.hasPrefix("#") {
-                    let parts = line.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false)
-                    if parts.count == 3 { translations["\(parts[0]):\(parts[1])"] = String(parts[2]) }
-                }
-            }
-            let delegate = TanzilXMLDelegate()
-            let parser = XMLParser(data: xmlData)
-            parser.delegate = delegate
-            guard parser.parse(), !delegate.ayat.isEmpty else { throw URLError(.cannotParseResponse) }
-            var result: [Int: [QuranAyahText]] = [:]
-            for (surah, list) in delegate.ayat {
-                result[surah] = list.sorted { $0.0 < $1.0 }.map {
-                    QuranAyahText(surah: surah, number: $0.0, arabic: $0.1,
-                                  translation: translations["\(surah):\($0.0)"] ?? "")
-                }
-            }
-            return result
-        }.value
-    }
-
-    private nonisolated static func cachedData(url: URL, file: URL, force: Bool) async throws -> Data {
-        if !force, let data = try? Data(contentsOf: file), !data.isEmpty { return data }
-        let (data, response) = try await URLSession.shared.data(from: url)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            // Fall back to a stale cache rather than failing outright.
-            if let stale = try? Data(contentsOf: file), !stale.isEmpty { return stale }
-            throw URLError(.badServerResponse)
-        }
-        try? data.write(to: file, options: .atomic)
-        return data
-    }
-}
+// Quran text comes from QuranDataService (bundled -> cache -> network),
+// audio from AudioService/AdhanPlayer. See Services/.
 
 // MARK: - Last-read bookmark (UserDefaults)
 
@@ -179,11 +79,18 @@ private enum QuranBookmark {
     }
 }
 
+private func quranTimeText(_ seconds: Double) -> String {
+    guard seconds.isFinite, seconds >= 0 else { return faNum("0:00") }
+    let total = Int(seconds.rounded())
+    return faNum(String(format: "%d:%02d", total / 60, total % 60))
+}
+
 // MARK: - Surah list
 
 struct QuranView: View {
     @EnvironmentObject private var store: AppStore
-    @StateObject private var textStore = QuranTextStore.shared
+    @StateObject private var data = QuranDataService.shared
+    @StateObject private var audio = AudioService.shared
     @State private var query = ""
     @State private var bookmark = QuranBookmark.last
 
@@ -223,7 +130,8 @@ struct QuranView: View {
                         Image(systemName: "headphones").foregroundStyle(Nour.accent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("قرآن صوتی").font(.subheadline.bold())
-                            Text("تلاوت سوره‌ها با قاری دلخواه").font(.caption).foregroundStyle(.secondary)
+                            Text("تلاوت سوره‌ها با قاری دلخواه، دانلود آفلاین، اذان و اذکار صوتی")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Image(systemName: "chevron.left").font(.caption).foregroundStyle(.secondary)
@@ -232,20 +140,7 @@ struct QuranView: View {
                 }
                 .buttonStyle(.plain)
 
-                if textStore.isLoading && !textStore.isReady {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("در حال دریافت متن قرآن…").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity).nourCard()
-                } else if let error = textStore.errorMessage, !textStore.isReady {
-                    VStack(spacing: 10) {
-                        Text(error).font(.subheadline).multilineTextAlignment(.center)
-                        Button("تلاش دوباره") { textStore.loadIfNeeded(force: true) }
-                            .buttonStyle(.borderedProminent).tint(Nour.accent)
-                    }
-                    .frame(maxWidth: .infinity).nourCard()
-                }
+                QuranOfflineCard()
 
                 ForEach(filtered) { info in
                     NavigationLink { QuranReaderView(surah: info, initialAyah: 1) } label: {
@@ -260,6 +155,13 @@ struct QuranView: View {
                                 Text("\(info.ayahCount.fa) آیه").font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
+                            if audio.downloadedAyahCount(
+                                reciterFolder: audio.selectedReciter.folder,
+                                surah: info.number) >= info.ayahCount {
+                                Image(systemName: "arrow.down.circle.fill")
+                                    .foregroundStyle(Nour.accent)
+                                    .accessibilityLabel("صوت این سوره دریافت شده است")
+                            }
                             Text(info.arabicName).font(.title3).foregroundStyle(.secondary)
                         }
                         .nourCard()
@@ -271,7 +173,7 @@ struct QuranView: View {
                     Text("سوره‌ای پیدا نشد.").foregroundStyle(.secondary).padding(.top, 24)
                 }
 
-                Text("متن عربی: Tanzil (tanzil.net) ـ ترجمه فارسی: دکتر مصطفی خرمدل")
+                Text("متن عربی: Tanzil (tanzil.net) ـ ترجمه: \(data.translation.displayName)")
                     .font(.caption2).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center).padding(.top, 8)
             }
@@ -280,9 +182,113 @@ struct QuranView: View {
         .background(store.darkMode ? Nour.darkBG : Nour.lightBG)
         .navigationTitle("قرآن")
         .searchable(text: $query, prompt: "جست‌وجوی سوره")
+        .safeAreaInset(edge: .bottom) { QuranMiniPlayer() }
         .onAppear {
             bookmark = QuranBookmark.last
-            textStore.loadIfNeeded()
+            data.selectTranslation(languageCode: store.language)
+            data.loadIfNeeded()
+            data.refreshCacheInfo()
+            audio.refreshDownloads()
+        }
+    }
+}
+
+// MARK: - Offline status / download-all / storage
+
+private struct QuranOfflineCard: View {
+    @StateObject private var data = QuranDataService.shared
+    @State private var confirmClear = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: data.isOfflineAvailable ? "checkmark.icloud.fill" : "icloud.and.arrow.down")
+                    .foregroundStyle(Nour.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(data.isOfflineAvailable ? "متن قرآن آفلاین در دسترس است" : "متن قرآن هنوز آفلاین نیست")
+                        .font(.subheadline.bold())
+                    Text("منبع: \(data.source.displayName)\(data.isOnline ? "" : " ـ بدون اینترنت")")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !data.isOnline {
+                    Label("آفلاین", systemImage: "wifi.slash")
+                        .font(.caption.bold()).foregroundStyle(.orange)
+                }
+            }
+
+            Picker("ترجمه", selection: Binding(
+                get: { data.translation },
+                set: { data.setTranslation($0) }
+            )) {
+                ForEach(QuranTranslation.allCases) { translation in
+                    Text(translation.displayName).tag(translation)
+                }
+            }
+            .pickerStyle(.menu)
+
+            if data.isLoading && !data.isReady {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("در حال دریافت متن قرآن…").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+
+            if let progress = data.downloadProgress {
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView(value: progress)
+                    HStack {
+                        Text("دریافت همه فایل‌های قرآن برای آفلاین… \(Int(progress * 100).fa)٪")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("توقف") { data.cancelDownloadAll() }
+                            .font(.caption.bold())
+                    }
+                    if let label = data.downloadLabel {
+                        Text(label).font(.caption2).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    Button {
+                        data.downloadAll()
+                    } label: {
+                        Label("دریافت همه برای آفلاین", systemImage: "arrow.down.circle")
+                    }
+                    .buttonStyle(.borderedProminent).tint(Nour.accent)
+                    .disabled(!data.isOnline)
+                    if data.errorMessage != nil || !data.isReady {
+                        Button("تلاش دوباره") { data.retry() }
+                            .buttonStyle(.bordered)
+                    }
+                }
+                Text("همه ترجمه‌ها و فایل‌های متن قرآن (حدود ۱۵ مگابایت) روی دستگاه ذخیره می‌شود تا بدون اینترنت هم خوانده شود.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+
+            if let error = data.errorMessage {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
+
+            Divider()
+            HStack {
+                Text("حجم ذخیره‌شده روی دستگاه: \(faNum(data.cacheSizeText))")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("حذف فایل‌های دانلودی", role: .destructive) { confirmClear = true }
+                    .font(.caption)
+                    .disabled(data.cacheSizeBytes == 0)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .nourCard()
+        .confirmationDialog("فایل‌های دانلودی متن قرآن حذف شود؟",
+                            isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("حذف شود", role: .destructive) { data.clearCache() }
+            Button("انصراف", role: .cancel) {}
+        } message: {
+            Text("متن داخل برنامه (اگر همراه نسخه منتشر شده باشد) حذف نمی‌شود و متن در حال نمایش تا پایان این نوبت می‌ماند.")
         }
     }
 }
@@ -291,7 +297,8 @@ struct QuranView: View {
 
 private struct QuranReaderView: View {
     @EnvironmentObject private var store: AppStore
-    @StateObject private var textStore = QuranTextStore.shared
+    @StateObject private var data = QuranDataService.shared
+    @StateObject private var audio = AudioService.shared
     let surah: QuranSurahInfo
     let initialAyah: Int
     @State private var showTranslation = true
@@ -299,9 +306,9 @@ private struct QuranReaderView: View {
 
     var body: some View {
         Group {
-            if let ayat = textStore.ayat(surah: surah.number) {
+            if let ayat = data.ayat(surah: surah.number) {
                 reader(ayat: ayat)
-            } else if textStore.isLoading {
+            } else if data.isLoading {
                 VStack(spacing: 12) {
                     ProgressView()
                     Text("در حال دریافت متن قرآن…").foregroundStyle(.secondary)
@@ -309,10 +316,13 @@ private struct QuranReaderView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 12) {
-                    Text(textStore.errorMessage ?? "متن قرآن هنوز دریافت نشده است.")
+                    Image(systemName: data.isOnline ? "exclamationmark.triangle" : "wifi.slash")
+                        .font(.title).foregroundStyle(.secondary)
+                    Text(data.errorMessage ?? "متن قرآن هنوز دریافت نشده است.")
                         .multilineTextAlignment(.center).foregroundStyle(.secondary)
-                    Button("دریافت متن قرآن") { textStore.loadIfNeeded(force: true) }
+                    Button("دریافت متن قرآن") { data.retry() }
                         .buttonStyle(.borderedProminent).tint(Nour.accent)
+                        .disabled(!data.isOnline)
                 }
                 .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -320,15 +330,33 @@ private struct QuranReaderView: View {
         .background(store.darkMode ? Nour.darkBG : Nour.lightBG)
         .navigationTitle("سوره \(surah.persianName)")
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) { QuranMiniPlayer() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Toggle(isOn: $showTranslation) { Image(systemName: "text.book.closed") }
-                    .toggleStyle(.button)
-                    .accessibilityLabel("نمایش ترجمه")
+                Menu {
+                    Picker("ترجمه", selection: Binding(
+                        get: { data.translation },
+                        set: { data.setTranslation($0) }
+                    )) {
+                        ForEach(QuranTranslation.allCases) { translation in
+                            Text(translation.displayName).tag(translation)
+                        }
+                    }
+                    Toggle(isOn: $showTranslation) { Label("نمایش ترجمه", systemImage: "text.book.closed") }
+                    Button {
+                        audio.play(reciter: audio.selectedReciter, surahNumber: surah.number,
+                                   surahName: surah.persianName, ayahCount: surah.ayahCount)
+                    } label: {
+                        Label("پخش صوتی سوره", systemImage: "play.circle")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("گزینه‌های خواندن")
             }
         }
         .onAppear {
-            textStore.loadIfNeeded()
+            data.loadIfNeeded()
             markedAyah = QuranBookmark.last?.surah == surah.number ? QuranBookmark.last?.ayah : nil
             QuranBookmark.save(surah: surah.number, ayah: max(1, initialAyah))
         }
@@ -340,8 +368,9 @@ private struct QuranReaderView: View {
                 LazyVStack(spacing: 10) {
                     VStack(spacing: 4) {
                         Text(surah.arabicName).font(.title2.bold())
-                        Text("سوره \(surah.persianName) ـ \(surah.ayahCount.fa) آیه")
+                        Text("سوره \(surah.persianName) ـ \(surah.ayahCount.fa) آیه ـ \(data.translation.displayName)")
                             .font(.caption).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                         if surah.number != 1 && surah.number != 9 {
                             Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ")
                                 .font(.title3).padding(.top, 6)
@@ -365,6 +394,10 @@ private struct QuranReaderView: View {
         }
     }
 
+    private func isPlayingThis(_ ayah: QuranAyahText) -> Bool {
+        audio.surahNumber == surah.number && audio.ayah == ayah.number && audio.isPlaying
+    }
+
     private func ayahCard(_ ayah: QuranAyahText) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -372,7 +405,25 @@ private struct QuranReaderView: View {
                     .font(.caption.bold()).foregroundStyle(Nour.accent)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(Nour.primaryContainer).clipShape(Capsule())
+                if audio.isAyahDownloaded(reciterFolder: audio.selectedReciter.folder,
+                                           surah: surah.number, ayah: ayah.number) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.caption).foregroundStyle(Nour.accent)
+                        .accessibilityLabel("صوت این آیه دریافت شده است")
+                }
                 Spacer()
+                Button {
+                    if isPlayingThis(ayah) {
+                        audio.pause()
+                    } else {
+                        audio.play(reciter: audio.selectedReciter, surahNumber: surah.number,
+                                   surahName: surah.persianName, ayahCount: surah.ayahCount,
+                                   fromAyah: ayah.number)
+                    }
+                } label: {
+                    Image(systemName: isPlayingThis(ayah) ? "pause.circle.fill" : "play.circle")
+                }
+                .accessibilityLabel(isPlayingThis(ayah) ? "توقف پخش این آیه" : "پخش از این آیه")
                 Button {
                     QuranBookmark.save(surah: surah.number, ayah: ayah.number)
                     markedAyah = ayah.number
@@ -400,7 +451,9 @@ private struct QuranReaderView: View {
         .nourCard()
         .overlay(
             RoundedRectangle(cornerRadius: 20)
-                .stroke(markedAyah == ayah.number ? Nour.accent : Color.clear, lineWidth: 1.5)
+                .stroke(isPlayingThis(ayah) ? Nour.accent
+                        : (markedAyah == ayah.number ? Nour.accent.opacity(0.5) : Color.clear),
+                        lineWidth: 1.5)
         )
         .onTapGesture {
             QuranBookmark.save(surah: surah.number, ayah: ayah.number)
@@ -416,135 +469,49 @@ private struct QuranReaderView: View {
     }
 }
 
-// MARK: - Quran audio (everyayah.com, streamed ayah by ayah through a surah)
+// MARK: - Mini player (playback continues outside the audio screen)
 
-private struct QuranReciterInfo: Identifiable, Hashable {
-    let folder: String
-    let name: String
-    var id: String { folder }
-    /// everyayah.com serves one file per ayah: SSSAAA.mp3
-    func ayahURL(surah: Int, ayah: Int) -> URL? {
-        URL(string: String(format: "https://everyayah.com/data/%@/%03d%03d.mp3", folder, surah, ayah))
+private struct QuranMiniPlayer: View {
+    @StateObject private var audio = AudioService.shared
+
+    var body: some View {
+        if audio.surahNumber != nil {
+            HStack(spacing: 14) {
+                Button { audio.togglePlayPause() } label: {
+                    if audio.isBuffering {
+                        ProgressView()
+                    } else {
+                        Image(systemName: audio.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                            .font(.title)
+                    }
+                }
+                .accessibilityLabel(audio.isPlaying ? "توقف" : "پخش")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("سوره \(audio.surahName)").font(.subheadline.bold()).lineLimit(1)
+                    Text("\(audio.reciter?.name ?? "") ـ آیه \(audio.ayah.fa) از \(audio.ayahCount.fa)")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                Button { audio.nextAyah() } label: { Image(systemName: "forward.fill") }
+                    .disabled(audio.ayah >= audio.ayahCount)
+                    .accessibilityLabel("آیه بعد")
+                Button { audio.stop() } label: { Image(systemName: "stop.circle") }
+                    .accessibilityLabel("بستن پخش‌کننده")
+            }
+            .foregroundStyle(Nour.accent)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.ultraThinMaterial)
+        }
     }
 }
 
-private let quranReciters: [QuranReciterInfo] = [
-    .init(folder: "Alafasy_128kbps", name: "مشاری راشد العفاسی"),
-    .init(folder: "Abdul_Basit_Murattal_192kbps", name: "عبدالباسط عبدالصمد (مرتل)"),
-    .init(folder: "Husary_128kbps", name: "محمود خلیل الحصری"),
-    .init(folder: "Minshawy_Murattal_128kbps", name: "محمد صدیق المنشاوی (مرتل)"),
-    .init(folder: "MaherAlMuaiqly128kbps", name: "ماهر المعیقلی"),
-    .init(folder: "Saood_ash-Shuraym_128kbps", name: "سعود الشریم"),
-    .init(folder: "Hudhaify_128kbps", name: "علی بن عبدالرحمن الحذیفی"),
-    .init(folder: "Abu_Bakr_Ash-Shaatree_128kbps", name: "ابوبکر الشاطری"),
-    .init(folder: "Nasser_Alqatami_128kbps", name: "ناصر القطامی"),
-    .init(folder: "Muhammad_Jibreel_128kbps", name: "محمد جبریل"),
-    .init(folder: "Muhammad_Ayyoub_128kbps", name: "محمد ایوب"),
-    .init(folder: "Ghamadi_40kbps", name: "سعد الغامدی"),
-]
-
-@MainActor
-private final class QuranAudioPlayer: ObservableObject {
-    @Published private(set) var reciter: QuranReciterInfo?
-    @Published private(set) var surah: QuranSurahInfo?
-    @Published private(set) var ayah = 0
-    @Published private(set) var isPlaying = false
-    @Published private(set) var errorMessage: String?
-
-    private let player = AVPlayer()
-    private var endObserver: NSObjectProtocol?
-    private var statusObservation: NSKeyValueObservation?
-
-    init() {
-        endObserver = NotificationCenter.default.addObserver(
-            forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main
-        ) { [weak self] note in
-            Task { @MainActor in
-                guard let self, let item = note.object as? AVPlayerItem,
-                      item === self.player.currentItem else { return }
-                self.advance()
-            }
-        }
-    }
-
-    deinit {
-        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
-    }
-
-    func play(reciter: QuranReciterInfo, surah: QuranSurahInfo, fromAyah: Int = 1) {
-        self.reciter = reciter
-        self.surah = surah
-        errorMessage = nil
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-        try? AVAudioSession.sharedInstance().setActive(true)
-        load(ayah: min(max(1, fromAyah), surah.ayahCount))
-    }
-
-    private func load(ayah: Int) {
-        guard let reciter, let surah, let url = reciter.ayahURL(surah: surah.number, ayah: ayah) else { return }
-        self.ayah = ayah
-        let item = AVPlayerItem(url: url)
-        statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
-            guard item.status == .failed else { return }
-            Task { @MainActor in
-                self?.isPlaying = false
-                self?.errorMessage = "پخش صوت ممکن نشد. اتصال اینترنت را بررسی کنید."
-            }
-        }
-        player.replaceCurrentItem(with: item)
-        player.play()
-        isPlaying = true
-    }
-
-    private func advance() {
-        guard let surah else { return }
-        if ayah < surah.ayahCount {
-            load(ayah: ayah + 1)
-        } else {
-            isPlaying = false
-            ayah = surah.ayahCount
-        }
-    }
-
-    func togglePlayPause() {
-        guard surah != nil else { return }
-        if isPlaying {
-            player.pause()
-            isPlaying = false
-        } else {
-            if player.currentItem == nil, let reciter, let surah {
-                play(reciter: reciter, surah: surah, fromAyah: ayah)
-            } else {
-                player.play()
-                isPlaying = true
-            }
-        }
-    }
-
-    func nextAyah() {
-        guard let surah, ayah < surah.ayahCount else { return }
-        load(ayah: ayah + 1)
-    }
-
-    func previousAyah() {
-        guard surah != nil, ayah > 1 else { return }
-        load(ayah: ayah - 1)
-    }
-
-    func stop() {
-        player.pause()
-        player.replaceCurrentItem(with: nil)
-        isPlaying = false
-        surah = nil
-        ayah = 0
-    }
-}
+// MARK: - Quran audio screen
 
 struct QuranAudioView: View {
     @EnvironmentObject private var store: AppStore
-    @StateObject private var audio = QuranAudioPlayer()
-    @State private var selectedReciter = quranReciters[0]
+    @StateObject private var audio = AudioService.shared
     @State private var query = ""
+    @State private var confirmDeleteAll = false
 
     private var filtered: [QuranSurahInfo] {
         let q = quranNormalized(query.trimmingCharacters(in: .whitespaces))
@@ -558,63 +525,23 @@ struct QuranAudioView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("انتخاب قاری").font(.headline)
-                    ForEach(quranReciters) { reciter in
-                        Button {
-                            selectedReciter = reciter
-                            // Switching reciter mid-surah restarts the current ayah with the new voice.
-                            if let surah = audio.surah {
-                                audio.play(reciter: reciter, surah: surah, fromAyah: max(1, audio.ayah))
-                            }
-                        } label: {
-                            HStack {
-                                Image(systemName: selectedReciter == reciter ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(selectedReciter == reciter ? Nour.accent : .secondary)
-                                Text(reciter.name).foregroundStyle(.primary)
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).nourCard()
-
+                reciterCard
                 if let error = audio.errorMessage {
                     Text(error).font(.subheadline).foregroundStyle(.red)
                         .frame(maxWidth: .infinity).nourCard()
                 }
-
-                ForEach(filtered) { info in
-                    Button {
-                        if audio.surah == info && audio.reciter == selectedReciter {
-                            audio.togglePlayPause()
-                        } else {
-                            audio.play(reciter: selectedReciter, surah: info)
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: audio.surah == info && audio.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                                .font(.title2).foregroundStyle(Nour.accent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("سوره \(info.persianName)").font(.body.bold()).foregroundStyle(.primary)
-                                Text("\(info.ayahCount.fa) آیه").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if audio.surah == info {
-                                Text("آیه \(audio.ayah.fa) از \(info.ayahCount.fa)")
-                                    .font(.caption).foregroundStyle(Nour.accent)
-                            }
-                        }
-                        .nourCard()
-                    }
-                    .buttonStyle(.plain)
+                if audio.isDownloading {
+                    downloadingCard
                 }
-
+                downloadsCard
+                AdhanAudioCard()
+                ForEach(filtered) { info in
+                    surahRow(info)
+                }
                 if filtered.isEmpty {
                     Text("سوره‌ای پیدا نشد.").foregroundStyle(.secondary).padding(.top, 24)
                 }
-                Text("صوت: everyayah.com ـ برای پخش، اتصال اینترنت لازم است.")
+                Text("صوت: everyayah.com ـ سوره‌های دریافت‌شده بدون اینترنت پخش می‌شوند.")
                     .font(.caption2).foregroundStyle(.secondary).padding(.top, 8)
             }
             .padding(16)
@@ -622,29 +549,352 @@ struct QuranAudioView: View {
         .background(store.darkMode ? Nour.darkBG : Nour.lightBG)
         .navigationTitle("قرآن صوتی")
         .searchable(text: $query, prompt: "جست‌وجوی سوره")
-        .safeAreaInset(edge: .bottom) {
-            if let surah = audio.surah {
-                HStack(spacing: 16) {
-                    Button { audio.previousAyah() } label: { Image(systemName: "backward.fill") }
-                        .disabled(audio.ayah <= 1)
-                    Button { audio.togglePlayPause() } label: {
-                        Image(systemName: audio.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                            .font(.largeTitle)
+        .safeAreaInset(edge: .bottom) { QuranPlayerBar() }
+        .onAppear { audio.refreshDownloads() }
+        .confirmationDialog("همه صوت‌های دانلودی حذف شود؟",
+                            isPresented: $confirmDeleteAll, titleVisibility: .visible) {
+            Button("حذف همه", role: .destructive) { audio.deleteAllDownloads() }
+            Button("انصراف", role: .cancel) {}
+        }
+    }
+
+    private var reciterCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("انتخاب قاری").font(.headline)
+            ForEach(QuranReciterInfo.all) { reciter in
+                Button {
+                    audio.selectedReciter = reciter
+                    // Switching reciter mid-surah restarts the current ayah
+                    // with the new voice.
+                    if let surahNumber = audio.surahNumber,
+                       let info = quranSurahs.first(where: { $0.number == surahNumber }) {
+                        audio.play(reciter: reciter, surahNumber: info.number,
+                                   surahName: info.persianName, ayahCount: info.ayahCount,
+                                   fromAyah: max(1, audio.ayah))
                     }
-                    Button { audio.nextAyah() } label: { Image(systemName: "forward.fill") }
-                        .disabled(audio.ayah >= surah.ayahCount)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("سوره \(surah.persianName)").font(.subheadline.bold())
-                        Text("\(audio.reciter?.name ?? "") ـ آیه \(audio.ayah.fa) از \(surah.ayahCount.fa)")
-                            .font(.caption).foregroundStyle(.secondary)
+                } label: {
+                    HStack {
+                        Image(systemName: audio.selectedReciter == reciter ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(audio.selectedReciter == reciter ? Nour.accent : .secondary)
+                        Text(reciter.name).foregroundStyle(.primary)
+                        Spacer()
                     }
-                    Spacer()
-                    Button { audio.stop() } label: { Image(systemName: "stop.circle") }
                 }
-                .foregroundStyle(Nour.accent)
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(.ultraThinMaterial)
+                .buttonStyle(.plain)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading).nourCard()
+    }
+
+    private var downloadingCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("در حال دریافت صوت…").font(.subheadline.bold())
+                Spacer()
+                Button("توقف") { audio.cancelDownload() }.font(.caption.bold())
+            }
+            if let progress = audio.downloadProgress {
+                ProgressView(value: progress)
+                Text("\(audio.downloadLabel ?? "") ـ \(Int(progress * 100).fa)٪")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).nourCard()
+    }
+
+    private var downloadsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("دانلودهای آفلاین").font(.headline)
+                Spacer()
+                Text(faNum(audio.totalDownloadedText))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if audio.downloadedSurahs.isEmpty {
+                Text("هنوز سوره‌ای دریافت نشده است. با دکمه دانلود کنار هر سوره، صوت آن برای پخش بدون اینترنت ذخیره می‌شود.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(audio.downloadedSurahs) { item in
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrow.down.circle.fill").foregroundStyle(Nour.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("سوره \(quranSurahs.first { $0.number == item.surah }?.persianName ?? item.surah.fa)")
+                                .font(.subheadline.bold())
+                            Text("\(item.reciterName) ـ \(item.ayahCount.fa) آیه ـ \(faNum(item.sizeText))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(role: .destructive) {
+                            audio.deleteDownloaded(reciterFolder: item.reciterFolder, surah: item.surah)
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .accessibilityLabel("حذف دانلود این سوره")
+                    }
+                }
+                Button("حذف همه دانلودها", role: .destructive) { confirmDeleteAll = true }
+                    .font(.caption)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).nourCard()
+    }
+
+    private func surahRow(_ info: QuranSurahInfo) -> some View {
+        let downloaded = audio.downloadedAyahCount(
+            reciterFolder: audio.selectedReciter.folder, surah: info.number)
+        let isCurrent = audio.surahNumber == info.number
+            && audio.reciter == audio.selectedReciter
+        return HStack(spacing: 12) {
+            Button {
+                if isCurrent {
+                    audio.togglePlayPause()
+                } else {
+                    audio.play(reciter: audio.selectedReciter, surahNumber: info.number,
+                               surahName: info.persianName, ayahCount: info.ayahCount)
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: isCurrent && audio.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.title2).foregroundStyle(Nour.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("سوره \(info.persianName)").font(.body.bold()).foregroundStyle(.primary)
+                        Text(isCurrent
+                             ? "آیه \(audio.ayah.fa) از \(info.ayahCount.fa)"
+                             : "\(info.ayahCount.fa) آیه")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            Spacer()
+            if downloaded >= info.ayahCount {
+                Label("آفلاین", systemImage: "checkmark.circle.fill")
+                    .font(.caption).foregroundStyle(Nour.accent)
+            } else {
+                if downloaded > 0 {
+                    Text("\(downloaded.fa)/\(info.ayahCount.fa)")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Button {
+                    audio.downloadSurah(reciter: audio.selectedReciter, surahNumber: info.number,
+                                        surahName: info.persianName, ayahCount: info.ayahCount)
+                } label: {
+                    Image(systemName: "arrow.down.circle").font(.title3)
+                }
+                .disabled(audio.isDownloading)
+                .accessibilityLabel("دریافت صوت سوره \(info.persianName) برای آفلاین")
+            }
+        }
+        .nourCard()
+    }
+}
+
+// MARK: - Full player bar (seek, rate, repeat)
+
+private struct QuranPlayerBar: View {
+    @StateObject private var audio = AudioService.shared
+    @State private var scrubValue: Double?
+
+    var body: some View {
+        if audio.surahNumber != nil {
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    Text(quranTimeText(scrubValue ?? audio.currentTime))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Slider(
+                        value: Binding(
+                            get: { scrubValue ?? audio.currentTime },
+                            set: { scrubValue = $0 }
+                        ),
+                        in: 0...max(audio.duration, 0.1)
+                    ) { editing in
+                        if !editing, let value = scrubValue {
+                            audio.seek(to: value)
+                            scrubValue = nil
+                        }
+                    }
+                    .disabled(audio.duration <= 0)
+                    .accessibilityLabel("جای پخش در آیه")
+                    Text(quranTimeText(audio.duration))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 18) {
+                    Button { audio.previousAyah() } label: { Image(systemName: "backward.fill") }
+                        .disabled(audio.ayah <= 1)
+                        .accessibilityLabel("آیه قبل")
+                    Button { audio.seekBy(-10) } label: {
+                        Image(systemName: "gobackward.10")
+                    }
+                    .accessibilityLabel("ده ثانیه عقب")
+                    Button { audio.togglePlayPause() } label: {
+                        if audio.isBuffering {
+                            ProgressView().frame(width: 44, height: 44)
+                        } else {
+                            Image(systemName: audio.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                                .font(.system(size: 44))
+                        }
+                    }
+                    .accessibilityLabel(audio.isPlaying ? "توقف" : "پخش")
+                    Button { audio.seekBy(10) } label: {
+                        Image(systemName: "goforward.10")
+                    }
+                    .accessibilityLabel("ده ثانیه جلو")
+                    Button { audio.nextAyah() } label: { Image(systemName: "forward.fill") }
+                        .disabled(audio.ayah >= audio.ayahCount)
+                        .accessibilityLabel("آیه بعد")
+                    Spacer()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("سوره \(audio.surahName)").font(.subheadline.bold()).lineLimit(1)
+                        Text("آیه \(audio.ayah.fa) از \(audio.ayahCount.fa)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                HStack(spacing: 18) {
+                    Menu {
+                        ForEach(AudioService.rateOptions, id: \.self) { rate in
+                            Button {
+                                audio.playbackRate = rate
+                            } label: {
+                                if audio.playbackRate == rate {
+                                    Label(faNum(String(format: "%.2gx", Double(rate))), systemImage: "checkmark")
+                                } else {
+                                    Text(faNum(String(format: "%.2gx", Double(rate))))
+                                }
+                            }
+                        }
+                    } label: {
+                        Label(faNum(String(format: "%.2gx", Double(audio.playbackRate))),
+                              systemImage: "speedometer")
+                            .font(.caption.bold())
+                    }
+                    .accessibilityLabel("سرعت پخش")
+                    Button {
+                        audio.repeatMode = audio.repeatMode.next
+                    } label: {
+                        Label(audio.repeatMode.displayName,
+                              systemImage: audio.repeatMode == .ayah ? "repeat.1" : "repeat")
+                            .font(.caption.bold())
+                            .foregroundStyle(audio.repeatMode == .off ? .secondary : Nour.accent)
+                    }
+                    .accessibilityLabel("حالت تکرار: \(audio.repeatMode.displayName)")
+                    Spacer()
+                    Text(audio.reciter?.name ?? "")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Button { audio.stop() } label: { Image(systemName: "stop.circle") }
+                        .accessibilityLabel("بستن پخش‌کننده")
+                }
+            }
+            .foregroundStyle(Nour.accent)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.ultraThinMaterial)
+        }
+    }
+}
+
+// MARK: - Adhan + adhkar speech card
+
+private struct AdhanAudioCard: View {
+    @EnvironmentObject private var store: AppStore
+    @StateObject private var adhan = AdhanPlayer.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("اذان و اذکار صوتی").font(.headline)
+
+            Picker("صدای اذان", selection: $adhan.selectedRecordingID) {
+                ForEach(AdhanPlayer.recordings) { recording in
+                    Text(recording.name).tag(recording.id)
+                }
+            }
+            .pickerStyle(.menu)
+
+            if !adhan.anyBundled && !adhan.hasCustomDownload {
+                Text("فایل‌های اذان هنوز در این نسخه برنامه نیستند (با اسکریپت prepare-adhan در ساخت نهایی اضافه می‌شوند). تا آن زمان می‌توانید نشانی اینترنتی یک فایل اذان را وارد کنید یا خوانش متنی را بشنوید.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    adhan.toggleAdhan()
+                } label: {
+                    Label(adhan.isPlaying ? "توقف اذان" : "پخش اذان",
+                          systemImage: adhan.isPlaying ? "stop.circle.fill" : "play.circle.fill")
+                }
+                .buttonStyle(.borderedProminent).tint(Nour.accent)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("بلندی صدا: \(Int(adhan.volume * 100).fa)٪")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Slider(value: $adhan.volume, in: 0.1...1, step: 0.1)
+                        .accessibilityLabel("بلندی صدای اذان")
+                }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("اذان دلخواه از اینترنت").font(.subheadline.bold())
+                TextField("https://…/adhan.mp3", text: $adhan.customURLString)
+                    .textFieldStyle(.roundedBorder)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .environment(\.layoutDirection, .leftToRight)
+                HStack(spacing: 10) {
+                    Button {
+                        adhan.downloadCustomAdhan()
+                    } label: {
+                        if adhan.isDownloadingCustom {
+                            ProgressView()
+                        } else {
+                            Label("دریافت و ذخیره", systemImage: "arrow.down.circle")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(adhan.isDownloadingCustom)
+                    if adhan.hasCustomDownload {
+                        Label("ذخیره شده است", systemImage: "checkmark.circle.fill")
+                            .font(.caption).foregroundStyle(Nour.accent)
+                        Button("حذف", role: .destructive) { adhan.deleteCustomAdhan() }
+                            .font(.caption)
+                    }
+                }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("خوانش اذکار با صدای مصنوعی عربی").font(.subheadline.bold())
+                if adhan.isSpeaking {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("در حال خواندن \(adhan.speakingIndex.fa) از \(adhan.speakingTotal.fa)…")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("توقف", role: .destructive) { adhan.stopSpeech() }
+                            .font(.caption.bold())
+                    }
+                } else {
+                    HStack(spacing: 10) {
+                        Button("اذکار صبحگاه") {
+                            adhan.speak(texts: store.items("morning").map(\.arabic))
+                        }
+                        .buttonStyle(.bordered)
+                        Button("اذکار شامگاه") {
+                            adhan.speak(texts: store.items("evening").map(\.arabic))
+                        }
+                        .buttonStyle(.bordered)
+                        Button("متن اذان") { adhan.speakAdhanText() }
+                            .buttonStyle(.bordered)
+                    }
+                    Text("این خوانش، صدای ضبط‌شده مؤذن نیست؛ متن عربی با صدای مصنوعی دستگاه خوانده می‌شود.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+
+            if let error = adhan.errorMessage {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).nourCard()
     }
 }

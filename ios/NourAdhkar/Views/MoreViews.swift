@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreLocation
 import AVFoundation
+import UniformTypeIdentifiers
 
 // Shared bits for the "more" destinations. Persian RTL comes from the app root.
 
@@ -289,6 +290,7 @@ struct CalendarView: View {
                 .nourCard()
 
                 detailCard
+                monthOccasionsCard
                 hijriOffsetCard
             }
             .padding(16)
@@ -301,14 +303,20 @@ struct CalendarView: View {
         let isToday = Calendar.current.isDateInToday(day)
         let isSelected = Calendar.current.isDate(day, inSameDayAs: selectedDay)
         let hasActivity = store.activityDays.contains(AppStore.dayKey(day))
+        let hasOccasion = CalendarOccasions.hasOccasion(on: day, hijriOffset: store.hijriOffset)
         return Button { selectedDay = Calendar.current.startOfDay(for: day) } label: {
             VStack(spacing: 2) {
                 Text(persian.component(.day, from: day).fa)
                     .font(.body)
                     .foregroundStyle(isSelected ? .white : (isToday ? Nour.accent : .primary))
-                Circle()
-                    .fill(hasActivity ? (isSelected ? Color.white : Nour.accent) : Color.clear)
-                    .frame(width: 5, height: 5)
+                HStack(spacing: 3) {
+                    Circle()
+                        .fill(hasActivity ? (isSelected ? Color.white : Nour.accent) : Color.clear)
+                        .frame(width: 5, height: 5)
+                    Circle()
+                        .fill(hasOccasion ? (isSelected ? Color.white : Color.orange) : Color.clear)
+                        .frame(width: 5, height: 5)
+                }
             }
             .frame(maxWidth: .infinity).frame(height: 44)
             .background(isSelected ? Nour.accent : (isToday ? Nour.primaryContainer : Color.clear))
@@ -320,6 +328,8 @@ struct CalendarView: View {
     private var detailCard: some View {
         let hijriDate = Calendar.current.date(byAdding: .day, value: store.hijriOffset, to: selectedDay) ?? selectedDay
         let done = store.checklist[AppStore.dayKey(selectedDay)]?.count ?? 0
+        let occasions = CalendarOccasions.occasions(on: selectedDay,
+                                                    hijriOffset: store.hijriOffset)
         return VStack(alignment: .leading, spacing: 10) {
             Label(faNum(moreDateString(selectedDay, calendar: persian, locale: "fa_IR", format: "EEEE d MMMM yyyy")),
                   systemImage: "calendar").font(.headline)
@@ -336,8 +346,65 @@ struct CalendarView: View {
                 Label("فعالیت این روز ثبت شده است", systemImage: "checkmark.circle.fill")
                     .font(.subheadline).foregroundStyle(Nour.accent)
             }
+            if !occasions.isEmpty {
+                Divider()
+                ForEach(occasions) { occasion in
+                    occasionRow(occasion)
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading).nourCard()
+    }
+
+    private func occasionRow(_ occasion: CalendarOccasion) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(occasion.title, systemImage: "moon.stars")
+                .font(.subheadline.bold()).foregroundStyle(Nour.accent)
+            Text(occasion.detail).font(.subheadline).lineSpacing(4)
+            if let source = occasion.source {
+                Text(source).font(.caption).foregroundStyle(.secondary)
+            }
+            if occasion.isDisputed {
+                Text("تاریخ این مناسبت میان منابع اختلافی است.")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var monthOccasionsCard: some View {
+        let entries = CalendarOccasions.occasions(
+            in: monthDays.compactMap { $0 }, hijriOffset: store.hijriOffset)
+        if !entries.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("مناسبت‌های \(faNum(moreDateString(monthStart, calendar: persian, locale: "fa_IR", format: "MMMM")))")
+                    .font(.headline)
+                ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                    Button {
+                        selectedDay = Calendar.current.startOfDay(for: entry.date)
+                    } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Text(persian.component(.day, from: entry.date).fa)
+                                .font(.headline).foregroundStyle(Nour.accent)
+                                .frame(width: 34, height: 34)
+                                .background(Nour.primaryContainer).clipShape(Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.occasion.title)
+                                    .font(.subheadline.bold()).foregroundStyle(.primary)
+                                Text(entry.occasion.detail)
+                                    .font(.caption).foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            Spacer()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text("نقطه نارنجی در تقویم نشانه مناسبت است. تاریخ قمری بر پایه تقویم ام‌القری محاسبه می‌شود و ممکن است با رؤیت هلال در منطقه شما فرق داشته باشد.")
+                    .font(.caption).foregroundStyle(.secondary).lineSpacing(4)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).nourCard()
+        }
     }
 
     private func row(_ title: String, _ value: String) -> some View {
@@ -1311,6 +1378,16 @@ struct AccountView: View {
     @AppStorage("nour.account.name") private var name = ""
     @AppStorage("nour.account.email") private var email = ""
     @State private var savedMessage = false
+    @State private var syncBusy = false
+    @State private var syncMessage: String?
+    @State private var syncError: String?
+    @State private var exportURL: URL?
+    @State private var importing = false
+    @State private var iCloudOn = SyncService.shared.iCloudEnabled
+    @State private var accountTick = 0
+
+    private var sync: SyncService { SyncService.shared }
+    private var signedIn: Bool { _ = accountTick; return sync.isSignedIn }
 
     var body: some View {
         ScrollView {
@@ -1319,9 +1396,20 @@ struct AccountView: View {
                     Image(systemName: "person.crop.circle.fill")
                         .font(.system(size: 64)).foregroundStyle(Nour.accent)
                     Text(name.isEmpty ? "مهمان" : name).font(.title3.bold())
-                    Text("حساب محلی روی این دستگاه").font(.caption).foregroundStyle(.secondary)
+                    if signedIn {
+                        if !email.isEmpty {
+                            Text(email).font(.caption).foregroundStyle(.secondary)
+                                .environment(\.layoutDirection, .leftToRight)
+                        }
+                        Text("وارد حساب اذکار نور شده‌اید").font(.caption).foregroundStyle(Nour.accent)
+                    } else {
+                        Text("حساب محلی روی این دستگاه").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity).nourCard()
+
+                accountCard
+                syncCard
 
                 VStack(alignment: .leading, spacing: 14) {
                     Text("مشخصات").font(.headline)
@@ -1349,7 +1437,7 @@ struct AccountView: View {
                         Label("ذخیره شد", systemImage: "checkmark.circle.fill")
                             .font(.subheadline).foregroundStyle(Nour.accent)
                     }
-                    Text("نام و ایمیل فقط روی همین دستگاه ذخیره می‌شود و برای همگام‌سازی ابری یا ورود به حساب استفاده نمی‌شود.")
+                    Text("نام و ایمیل روی همین دستگاه ذخیره می‌شود. ورود با گوگل حساب اذکار نور را برای همگام‌سازی پیشرفت فعال می‌کند؛ استفاده بدون حساب هم ممکن است.")
                         .font(.caption).foregroundStyle(.secondary).lineSpacing(4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).nourCard()
@@ -1367,6 +1455,190 @@ struct AccountView: View {
         }
         .background(moreBackground(store))
         .navigationTitle("حساب کاربری")
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json],
+                      allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                runSync {
+                    let summary = try sync.importFile(at: url)
+                    return "پشتیبان بازیابی شد: \(summary.activityDays.fa) روز فعال و \(summary.favorites.fa) علاقه‌مندی. \(Self.relaunchNote)"
+                }
+            case .failure:
+                syncError = "انتخاب فایل انجام نشد."
+            }
+        }
+    }
+
+    private static let relaunchNote =
+        "برای نمایش داده‌های ادغام‌شده، برنامه را ببندید و دوباره باز کنید."
+
+    private var accountCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("حساب اذکار نور").font(.headline)
+            if signedIn {
+                Text("پیشرفت شما با حساب‌تان همگام می‌شود. خروج از حساب، پیشرفت روی گوشی و پشتیبان ابری را پاک نمی‌کند.")
+                    .font(.subheadline).foregroundStyle(.secondary).lineSpacing(4)
+                Button(role: .destructive) {
+                    sync.signOut()
+                    name = ""
+                    email = ""
+                    accountTick += 1
+                    syncMessage = "از حساب خارج شدید. پیشرفت روی گوشی محفوظ است."
+                    syncError = nil
+                } label: {
+                    Label("خروج از حساب", systemImage: "rectangle.portrait.and.arrow.right")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            } else {
+                Button {
+                    runSync {
+                        try await sync.signInWithGoogle()
+                        name = sync.accountName
+                        email = sync.accountEmail
+                        accountTick += 1
+                        return "ورود با گوگل انجام شد."
+                    }
+                } label: {
+                    Label("ورود با گوگل", systemImage: "person.crop.circle.badge.checkmark")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(Nour.accent)
+                .disabled(syncBusy)
+                if !sync.isGoogleConfigured {
+                    Text("ورود با گوگل هنوز در این نسخه فعال نشده است. پشتیبان‌گیری با فایل و آی‌کلاد در دسترس است و برنامه بدون حساب هم کامل کار می‌کند.")
+                        .font(.caption).foregroundStyle(.secondary).lineSpacing(4)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).nourCard()
+    }
+
+    private var syncCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("پشتیبان و همگام‌سازی").font(.headline)
+                Spacer()
+                if syncBusy { ProgressView() }
+            }
+            if let last = sync.lastSyncDate {
+                Text("آخرین همگام‌سازی: \(faNum(moreDateString(last, calendar: Calendar(identifier: .persian), locale: "fa_IR", format: "d MMMM yyyy، HH:mm")))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let syncMessage {
+                Label(syncMessage, systemImage: "checkmark.circle.fill")
+                    .font(.subheadline).foregroundStyle(Nour.accent).lineSpacing(4)
+            }
+            if let syncError {
+                Label(syncError, systemImage: "exclamationmark.triangle")
+                    .font(.subheadline).foregroundStyle(.orange).lineSpacing(4)
+            }
+
+            Button {
+                runSync {
+                    let summary = try await sync.syncWithServer()
+                    return "همگام‌سازی با سرور انجام شد: \(summary.activityDays.fa) روز فعال. \(Self.relaunchNote)"
+                }
+            } label: {
+                Label("همگام‌سازی با سرور", systemImage: "arrow.triangle.2.circlepath")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered).tint(Nour.accent)
+            .disabled(syncBusy || !signedIn)
+            if !signedIn {
+                Text("برای همگام‌سازی با سرور ابتدا وارد حساب شوید.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Toggle(isOn: $iCloudOn) {
+                Label("پشتیبان آی‌کلاد", systemImage: "icloud")
+            }
+            .tint(Nour.accent)
+            .disabled(syncBusy)
+            .onChange(of: iCloudOn) { _, enabled in
+                sync.iCloudEnabled = enabled
+                guard enabled else { return }
+                runSync {
+                    // Merge whatever is already in iCloud first, then
+                    // upload the merged result; a missing backup is fine.
+                    _ = try? await sync.pullFromICloud()
+                    try await sync.pushToICloud()
+                    return "پشتیبان آی‌کلاد به‌روز شد. \(Self.relaunchNote)"
+                } onFailure: {
+                    iCloudOn = false
+                    sync.iCloudEnabled = false
+                }
+            }
+            if !sync.isICloudAvailable {
+                Text("آی‌کلاد در دسترس نیست؛ از فایل پشتیبان استفاده کنید.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Button {
+                    runSync {
+                        let summary = try await sync.pullFromICloud()
+                        return "پشتیبان آی‌کلاد بازیابی شد: \(summary.activityDays.fa) روز فعال. \(Self.relaunchNote)"
+                    }
+                } label: {
+                    Label("بازیابی از آی‌کلاد", systemImage: "icloud.and.arrow.down")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered).tint(Nour.accent)
+                .disabled(syncBusy)
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    do {
+                        exportURL = try sync.makeExportFile()
+                        syncError = nil
+                        syncMessage = "فایل پشتیبان آماده است؛ با دکمه اشتراک‌گذاری آن را ذخیره یا ارسال کنید."
+                    } catch {
+                        syncError = (error as? SyncError)?.errorDescription
+                            ?? "ساختن فایل پشتیبان انجام نشد."
+                    }
+                } label: {
+                    Label("خروجی پشتیبان", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered).tint(Nour.accent)
+                Button { importing = true } label: {
+                    Label("بازیابی از فایل", systemImage: "square.and.arrow.down")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered).tint(Nour.accent)
+                .disabled(syncBusy)
+            }
+            if let exportURL {
+                ShareLink(item: exportURL) {
+                    Label("اشتراک‌گذاری فایل پشتیبان", systemImage: "doc.badge.arrow.up")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(Nour.accent)
+            }
+            Text("در بازیابی، شمارش‌های هر روز و چک‌لیست و علاقه‌مندی‌ها ادغام می‌شوند و چیزی از پیشرفت شما حذف نمی‌شود.")
+                .font(.caption).foregroundStyle(.secondary).lineSpacing(4)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).nourCard()
+    }
+
+    private func runSync(_ work: @escaping () async throws -> String,
+                         onFailure: (() -> Void)? = nil) {
+        syncBusy = true
+        syncMessage = nil
+        syncError = nil
+        Task { @MainActor in
+            do {
+                syncMessage = try await work()
+                store.haptic()
+            } catch {
+                syncError = (error as? SyncError)?.errorDescription
+                    ?? "همگام‌سازی انجام نشد. پیشرفت روی گوشی محفوظ است."
+                onFailure?()
+            }
+            syncBusy = false
+            accountTick += 1
+        }
     }
 }
 
@@ -1488,8 +1760,9 @@ struct MoreView: View {
                     sectionTitle("عبادت و قرآن")
                     menuLink("قرآن", "book", "تلاوت با ترجمه فارسی") { QuranView() }
                     menuLink("قرآن صوتی", "headphones", "تلاوت سوره‌ها با قاری دلخواه") { QuranAudioView() }
+                    menuLink("تفسیر قرآن", "text.book.closed", "۹ تفسیر فارسی و عربی، آفلاین") { TafsirView() }
                     menuLink("قبله", "location.north.circle", "جهت قبله با قطب‌نما") { QiblaView() }
-                    menuLink("تقویم", "calendar", "شمسی، قمری و میلادی") { CalendarView() }
+                    menuLink("تقویم", "calendar", "شمسی، قمری و مناسبت‌ها") { CalendarView() }
                     menuLink("قضای روزه", "moon.stars", "پیگیری روزه‌های فوت‌شده") { QazaView() }
 
                     sectionTitle("محتوا")
@@ -1503,7 +1776,7 @@ struct MoreView: View {
                     menuLink("صندوق پیام", "tray", "یادآوری‌ها و پیام‌ها") { InboxView() }
 
                     sectionTitle("برنامه")
-                    menuLink("حساب کاربری", "person.crop.circle", "مشخصات محلی") { AccountView() }
+                    menuLink("حساب کاربری", "person.crop.circle", "حساب، پشتیبان و همگام‌سازی") { AccountView() }
                     menuLink("تنظیمات", "gearshape", "عمومی، اعلان‌ها و اوقات شرعی") { SettingsView() }
                     menuLink("درباره برنامه", "info.circle", "نسخه و منابع") { AboutView() }
                 }

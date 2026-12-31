@@ -8,6 +8,7 @@ struct TasbihView: View {
     @State private var customText = ""
     @State private var confirmReset = false
     @State private var confirmClearHistory = false
+    @State private var showVoice = false
 
     private let presets = [
         "سُبْحَانَ اللَّهِ",
@@ -29,6 +30,7 @@ struct TasbihView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 pickerSection
+                Button{ showVoice=true } label:{ Label("شمارش ذکر با صدا",systemImage:"mic.fill").font(.headline) }.buttonStyle(.borderedProminent).tint(Nour.accent)
                 counterSection
                 historySection
             }
@@ -36,6 +38,7 @@ struct TasbihView: View {
         }
         .background(scheme == .dark ? Nour.darkBG : Nour.lightBG)
         .navigationTitle("تسبیح")
+        .sheet(isPresented:$showVoice){ NavigationStack{ VoiceDhikrView().environmentObject(store) } }
         .alert("افزودن ذکر دلخواه", isPresented: $showCustomAlert) {
             TextField("متن ذکر", text: $customText)
             Button("افزودن") { addCustom() }

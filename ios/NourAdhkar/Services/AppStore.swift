@@ -33,6 +33,7 @@ import Foundation; import SwiftUI
      let data=try? Data(contentsOf:url), let b=try? JSONDecoder().decode(AdhkarBundle.self,from:data) { bundle=b }
   else { bundle=AdhkarBundle(categories:[],ayat:[],adhkar:[:]) }
   load(); loading=false
+  NotificationCenter.default.addObserver(forName:.nourStoreDidImport,object:nil,queue:.main){ [weak self] _ in Task{ @MainActor in self?.load() } }
  }
  var place:PrayerPlace { get{ places.first{$0.id==activePlaceID} ?? places.first ?? PrayerPlace() }
   set{ if let i=places.firstIndex(where:{$0.id==newValue.id}){places[i]=newValue}else{places=[newValue]}; activePlaceID=newValue.id; reschedulePrayers() } }
@@ -78,7 +79,7 @@ import Foundation; import SwiftUI
    language:language,places:places,activePlaceID:activePlaceID,adhanEnabled:adhanEnabled,postPrayerReminder:postPrayerReminder,
    counts:counts,favorites:favorites,checklist:checklist,personalTasks:personalTasks,tasbihDhikr:tasbihDhikr,
    tasbihCount:tasbihCount,customDhikrs:customDhikrs,tasbihHistory:tasbihHistory,qazaTotal:qazaTotal,qazaDone:qazaDone,activityDays:activityDays)
-  if let d=try? JSONEncoder().encode(s){ UserDefaults.standard.set(d,forKey:"nour-store-v1") } }
+  if let d=try? JSONEncoder().encode(s){ UserDefaults.standard.set(d,forKey:"nour-store-v1") }; WidgetBridge.syncAll(store:self) }
  func load(){ guard let d=UserDefaults.standard.data(forKey:"nour-store-v1"),
    let s=try? JSONDecoder().decode(Saved.self,from:d) else{return}
   darkMode=s.darkMode; fontScale=s.fontScale; vibration=s.vibration; sound=s.sound; notifications=s.notifications
