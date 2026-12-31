@@ -161,7 +161,9 @@ fun StatsBarChart(
             }
             labels.getOrNull(index)?.let { text ->
                 val label = measurer.measure(text, TextStyle(fontSize = 10.sp, color = if (index == selected) selectedColor else labelColor))
-                drawText(label, topLeft = Offset(centerX - label.size.width / 2f, chartHeight + 3.dp.toPx()))
+                val labelX = (centerX - label.size.width / 2f)
+                    .coerceIn(0f, (size.width - label.size.width).coerceAtLeast(0f))
+                drawText(label, topLeft = Offset(labelX, chartHeight + 3.dp.toPx()))
             }
         }
     }

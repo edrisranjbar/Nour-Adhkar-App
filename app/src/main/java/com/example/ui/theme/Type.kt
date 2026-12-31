@@ -18,11 +18,15 @@ val AmiriQuran = FontFamily(
     Font(R.font.amiri_quran_regular, weight = FontWeight.Normal)
 )
 
-// KFGQPC HAFS Uthmanic Script v18 (King Fahd Complex) renders the Uthmani mushaf text on the Quran
-// screen. Its license allows free use and redistribution but forbids modifying the font file.
+// KFGQPC HAFS Uthmanic Script v18 renders the Quran text in search results.
 // It expects KFGQPC-encoded text (QuranVerse.displayText); Tanzil text shows placeholder circles.
 val UthmanicHafs = FontFamily(
     Font(R.font.uthmanic_hafs, weight = FontWeight.Normal)
+)
+
+// Old Madinah calligraphy with DigitalKhatt's Unicode Quran encoding.
+internal val DigitalKhattOldMadina = FontFamily(
+    Font(R.font.digital_khatt_old_madina, weight = FontWeight.Normal)
 )
 
 // Configure Material 3 Typography to use Vazirmatn as the default font family

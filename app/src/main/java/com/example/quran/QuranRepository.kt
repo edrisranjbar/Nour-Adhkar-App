@@ -2,6 +2,7 @@ package com.example.quran
 
 import android.content.Context
 import android.util.Xml
+import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 
@@ -13,15 +14,24 @@ data class QuranVerse(
     val bismillah: String?,
     val pageNumber: Int,
     /** KFGQPC-encoded text for the bundled UthmanicHafs font; [text] stays Tanzil for search. */
-    val displayText: String = text
+    val displayText: String = text,
+    /** Old Madinah Unicode encoding for the page reader. */
+    val madaniText: String = displayText
 ) {
     val id: String = "$surahNumber:$verseNumber"
 }
 
 data class QuranPage(
     val number: Int,
-    val verses: List<QuranVerse>
+    val verses: List<QuranVerse>,
+    val lines: List<MadaniLine>
 )
+
+sealed interface MadaniLine {
+    data class Ayahs(val tokenCount: Int, val centered: Boolean) : MadaniLine
+    data class Heading(val surahNumber: Int, val text: String) : MadaniLine
+    data class Bismillah(val text: String) : MadaniLine
+}
 
 data class QuranSurah(
     val number: Int,
@@ -60,23 +70,25 @@ object QuranRepository {
 
     private fun parse(context: Context): QuranCorpus {
         val pageByVerse = parsePageIndex(context)
-        val displayTextByVerse = parseDisplayText(context)
+        val displayTextByVerse = parseDisplayText(context, "kfgqpc-hafs.txt")
+        val madaniTextByVerse = parseDisplayText(context, "madani-display.txt")
         check(displayTextByVerse.size == VERSE_COUNT) {
             "Expected $VERSE_COUNT KFGQPC verses, found ${displayTextByVerse.size}."
         }
-        val displayBismillah = requireNotNull(displayTextByVerse["1:1"])
+        check(madaniTextByVerse.size == VERSE_COUNT) {
+            "Expected $VERSE_COUNT Old Madinah verses, found ${madaniTextByVerse.size}."
+        }
+        val displayBismillah = displayTextByVerse.getValue("1:1")
+        val madaniBismillah = madaniTextByVerse.getValue("1:1")
         val verses = parseVerses(context, pageByVerse).map { verse ->
             verse.copy(
                 displayText = requireNotNull(displayTextByVerse[verse.id]) { "No KFGQPC text for ${verse.id}." },
-                bismillah = verse.bismillah?.let { displayBismillah }
+                bismillah = verse.bismillah?.let { displayBismillah },
+                madaniText = madaniTextByVerse.getValue(verse.id)
             )
         }
         check(verses.size == VERSE_COUNT) { "Expected $VERSE_COUNT Quran verses, found ${verses.size}." }
 
-        val pages = (1..PAGE_COUNT).map { pageNumber ->
-            QuranPage(pageNumber, verses.filter { it.pageNumber == pageNumber })
-        }
-        check(pages.all { it.verses.isNotEmpty() }) { "Every Quran page must contain at least one verse." }
         val surahs = verses
             .groupBy(QuranVerse::surahNumber)
             .toSortedMap()
@@ -89,6 +101,40 @@ object QuranRepository {
                 )
             }
         check(surahs.size == 114) { "Expected 114 Quran surahs, found ${surahs.size}." }
+        val layout = context.assets.open("quran/madani-lines.json").bufferedReader().use {
+            JSONArray(it.readText())
+        }
+        check(layout.length() == PAGE_COUNT)
+        val versesByPage = verses.groupBy(QuranVerse::pageNumber)
+        var surahHeadingNumber = 0
+        val pages = (1..PAGE_COUNT).map { pageNumber ->
+            val pageVerses = versesByPage.getValue(pageNumber)
+            val rows = layout.getJSONArray(pageNumber - 1)
+            val expectedRows = if (pageNumber <= 2) 8 else 15
+            check(rows.length() == expectedRows) { "Incorrect Madani row count on page $pageNumber." }
+            val lines = List(rows.length()) { index ->
+                when (val row = rows.get(index)) {
+                    is Int -> {
+                        check(row != 0) { "Empty ayah line on page $pageNumber." }
+                        MadaniLine.Ayahs(kotlin.math.abs(row), centered = row < 0)
+                    }
+                    "b" -> MadaniLine.Bismillah(madaniBismillah)
+                    is String -> {
+                        check(row.startsWith("s"))
+                        MadaniLine.Heading(++surahHeadingNumber, row.removePrefix("s"))
+                    }
+                    else -> error("Invalid Madani layout row on page $pageNumber: $row")
+                }
+            }
+            val expectedTokens = pageVerses.sumOf { verse ->
+                verse.madaniText.count { it == ' ' } + 2 // Words plus one ayah medallion.
+            }
+            check(lines.filterIsInstance<MadaniLine.Ayahs>().sumOf { it.tokenCount } == expectedTokens) {
+                "Madani line lengths do not match page $pageNumber."
+            }
+            QuranPage(pageNumber, pageVerses, lines)
+        }
+        check(surahHeadingNumber == surahs.size)
         return QuranCorpus(pages = pages, verses = verses, surahs = surahs)
     }
 
@@ -111,9 +157,9 @@ object QuranRepository {
         return result
     }
 
-    private fun parseDisplayText(context: Context): Map<String, String> {
+    private fun parseDisplayText(context: Context, fileName: String): Map<String, String> {
         val result = HashMap<String, String>(VERSE_COUNT)
-        context.assets.open("quran/kfgqpc-hafs.txt").bufferedReader().useLines { lines ->
+        context.assets.open("quran/$fileName").bufferedReader().useLines { lines ->
             lines.filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
                 val parts = line.split('|', limit = 3)
                 result["${parts[0]}:${parts[1]}"] = parts[2]

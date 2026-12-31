@@ -6,10 +6,9 @@
 
 انتخاب یک آیه از نتایج جست‌وجو، صفحهٔ آن را باز می‌کند و تمام متن و شمارهٔ همان آیه را با رنگ تأکیدیِ متناسب با رنگ صفحه مشخص می‌کند. این نشانه تا خروج از صفحه باقی می‌ماند؛ انتخاب سوره یا رفتن مستقیم به صفحه نیز آن را پاک می‌کند. نتیجهٔ تازه جایگزین نتیجهٔ قبلی می‌شود، حتی اگر هر دو در یک صفحه باشند. این نشانه موقت است و هایلایت‌ها و یادداشت‌های ذخیره‌شده را تغییر نمی‌دهد؛ هنگام تلاوت همان آیه نیز قابل‌مشاهده می‌ماند و اندازه و چیدمان متن را تغییر نمی‌دهد.
 
-آغاز هر سوره با نام سوره روی تصویر PNG تزئینی متقارن `quran_surah_ornament.png` نمایش داده می‌شود؛ متن نام سوره به‌صورت زنده و وسط‌چین روی تصویر قرار می‌گیرد و بسم‌الله در خطی مستقل زیر آن است. متن آیات در صفحه‌های ۱ و ۲ برای هماهنگی با صفحه‌آرایی آغاز مصحف وسط‌چین است. رنگ هایلایت هر آیه، متن آیه و شمارهٔ همان آیه را با هم در بر می‌گیرد.
-متن آیات با اندازهٔ جمع‌وجور و فاصلهٔ خطی باز نمایش داده می‌شود تا حرکات و اعراب روی صفحهٔ تلفن خواناتر باشند. هر صفحهٔ مصحف یک صفحهٔ ثابت است و اسکرول نمی‌شود: اگر متن صفحه (همراه با سربرگ سوره و بسم‌الله) در ارتفاع موجود جا نشود، اندازهٔ همهٔ آن‌ها با هم به‌اندازهٔ لازم کوچک می‌شود و هرگز از اندازهٔ پیش‌فرض بزرگ‌تر نمی‌شود.
+شکست سطرهای هر ۶۰۴ صفحه، جای عنوان سوره، بسم‌الله و نشان پایان آیه از صفحه‌آرایی ثابت مصحف مدینه پیروی می‌کند. عنوان سوره با خوش‌نویسی مصحف مدینه در نوار تزئینیِ هم‌عرض سطرها قرار می‌گیرد و سطرهای کوتاه صفحه‌های آغازین و پایانی در جای خود وسط‌چین می‌مانند. هر سطر آیات یکپارچه شکل‌دهی می‌شود تا فاصلهٔ طبیعی واژه‌ها حفظ شود. هر صفحه بدون پیمایش در فضای موجود جا می‌گیرد و با تغییر اندازهٔ صفحه، شکست سطرها ثابت می‌ماند. جزئیات منبع و اعتبارسنجی در [مستند صفحه‌آرایی مصحف](quran-madani-migration.md) آمده است.
 
-متن صفحه با قلم «KFGQPC HAFS Uthmanic Script» نسخهٔ ۱۸ مجمع ملک فهد نمایش داده می‌شود. این قلم رمزگذاری علائم مخصوص مجمع را انتظار دارد (مثلاً سکون U+06E1 و صفر مستدیر U+0652) و متن تنزیل در آن به‌جای برخی علائم دایره‌های جایگزین نشان می‌دهد؛ بنابراین متن نمایشی آیات از فایل بدون تغییر `quran/kfgqpc-hafs.txt` (متن حفص مجمع، نسخهٔ ۱۸) خوانده می‌شود و متن تنزیل برای جست‌وجو، شناسهٔ آیات و نگاشت صفحه‌ها باقی می‌ماند. شمارهٔ آیه با ارقام عربی-هندی نوشته می‌شود تا قلم خودش آن را درون نشان پایان آیه قرار دهد.
+متن آیات در خواننده با قلم «DigitalKhatt Old Madina» و نسخهٔ یونیکد متن متناسب با همین قلم نمایش داده می‌شوند. نشان پایان آیه و بسم‌الله نیز با شکل‌های ویژهٔ همین قلم ترسیم می‌شوند. متن تنزیل برای جست‌وجو، شناسهٔ آیات و نگاشت صفحه‌ها به کار می‌رود. پیش‌نمایش عربی نتایج جست‌وجو با قلم «KFGQPC HAFS Uthmanic Script» و متن حفص مجمع نمایش داده می‌شود.
 
 ## برنامه ختم قرآن
 
@@ -150,3 +149,10 @@ The share sheet offers:
 Sharing goes through the Android share chooser (WhatsApp, Telegram, Instagram, etc.).
 
 The shared image-card footer places the Nour Adhkar logo and app name on the physical right, and the selected release store's link (Bazaar or Myket) on the physical left. It omits the download invitation to keep the image uncluttered. The link fits the remaining width without overlapping the branding. This footer is shared with the app's other image cards. See [store releases](store-releases.md) for routing and packaging.
+
+## English translation
+
+`en_rowwad` loads `translation-en-rowwad.txt` offline. The source is the [Rowwad Translation Center English translation](https://quranenc.com/en/browse/english_rwwad) from QuranEnc.com, v1.0.22 (CSV revision 1).
+Keep the source header, every verse and the accompanying footnotes. Newlines inside each entry
+are encoded as literal `\n` sequences and restored when loading. Before publishing, check for
+updates at https://quranenc.com/check/english_rwwad/v1.0.22-csv.1 and keep the credit in sync.

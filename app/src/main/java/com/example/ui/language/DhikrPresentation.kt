@@ -6,6 +6,14 @@ import com.example.share.appShareFooter
 
 /** Source metadata only; never applied to the original Quran or adhkar text. */
 fun AppLanguage.reference(source: String): String {
+    if (this == AppLanguage.ENGLISH) {
+        return source.split("؛ ").joinToString(" · ") { part ->
+            val citation = ENGLISH_CITATIONS.entries.fold(part) { result, (original, translated) ->
+                result.replace(original, translated)
+            }
+            text(citation).replace("، ", ", ")
+        }
+    }
     if (this == AppLanguage.URDU) return urduReference(source)
     if (this == AppLanguage.KURDISH) return kurdishReference(source)
     if (this != AppLanguage.ARABIC) return source
@@ -60,6 +68,18 @@ private fun AppLanguage.kurdishReference(source: String): String =
         } else part
     })
 
+private val ENGLISH_CITATIONS = linkedMapOf(
+    "صحیح بخاری" to "Sahih al-Bukhari", "صحیح مسلم" to "Sahih Muslim",
+    "سنن ابوداوود" to "Sunan Abi Dawud", "سنن ترمذی" to "Jami at-Tirmidhi",
+    "حصن المسلم" to "Hisn al-Muslim", "حدیث" to "Hadith",
+    "هنگام غلت‌زدن و بی‌قراری در شب" to "Restlessness at night",
+    "هنگام بازگشت از سفر" to "Returning from travel",
+    "هنگام پوشیدن لباس نو" to "Putting on new clothes",
+    "هنگام پوشیدن لباس" to "Getting dressed", "هنگام ورود" to "Upon entering",
+    "هنگام خروج" to "Upon leaving", "پیش از غذا" to "Before eating",
+    "کهف" to "Al-Kahf", "یونس" to "Yunus", "ممتحنه" to "Al-Mumtahanah"
+)
+
 private val KURDISH_CITATION_WORDS = linkedMapOf(
     "هنگام غلت‌زدن و بی‌قراری در شب" to "لە کاتی تلانەوە و بێ‌ئارامی لە شەودا",
     "هنگام بازگشت از سفر" to "لە کاتی گەڕانەوە لە گەشت",
@@ -89,6 +109,5 @@ fun DhikrItem.shareCard(language: AppLanguage): ShareCardSpec = ShareCardSpec(
     headline = arabicText.trim(),
     headlineIsArabic = true,
     body = persianTranslation.trim().takeIf { language.showPersianTranslation && it.isNotBlank() },
-    caption = source.trim().takeIf { it.isNotBlank() }?.let { language.reference(it) },
     appName = language.text("اذکار نور")
 )

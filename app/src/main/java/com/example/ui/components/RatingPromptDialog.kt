@@ -26,9 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.example.ui.language.LocalAppLanguage
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.store.StoreIntents
 import com.example.ui.language.LocalizedIcon as Icon
@@ -109,7 +109,7 @@ private fun RatingStars() {
 @Composable
 fun RatingPromptDialog(store: RatingPromptStore, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides LocalAppLanguage.current.layoutDirection) {
         AlertDialog(
             onDismissRequest = onDismiss,
             icon = { RatingStars() },

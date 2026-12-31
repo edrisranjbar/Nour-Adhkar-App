@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.example.prayer.MAX_OFFSET_MINUTES
 import com.example.prayer.PrayerSettings
 import com.example.prayer.prayerMethods
+import com.example.prayer.prayerSettingsForAutoSave
 import com.example.ui.theme.SunGold
 import com.example.ui.util.toPersianDigits
 import com.example.ui.viewmodel.AdhkarViewModel
@@ -42,6 +43,7 @@ fun PrayerSettingsEditor(viewModel: AdhkarViewModel) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         PrayerSettingsGroup("صدای اذان") { AdhanSoundSettings(viewModel) }
         PrayerSettingsGroup("پخش اذان در") { AdhanPrayerSettings(viewModel) }
+        PrayerSettingsGroup("شمارش معکوس نماز بعدی") { PrayerCountdownSettings(viewModel) }
         PrayerSettingsGroup("یادآوری اذکار پس از نماز") { PostPrayerReminderSettings(viewModel) }
         PrayerSettingsGroup("مکان‌ها") { PrayerPlacesManager(viewModel, places, adding) }
         // A fresh draft for each place: switching or starting a new place resets the editor.
@@ -74,6 +76,16 @@ private fun PlaceEditor(viewModel: AdhkarViewModel, adding: Boolean, activeName:
     var zoneExpanded by remember { mutableStateOf(false) }
     var asrExpanded by remember { mutableStateOf(false) }
     var citySelected by rememberSaveable { mutableStateOf(!adding && saved.isValid()) }
+    fun persistChanges() {
+        val draft = PrayerSettings(location.trim(), coordinateNumber(lat), coordinateNumber(lon),
+            zone.trim(), method, hanafi, automatic, offsets)
+        prayerSettingsForAutoSave(
+            saved = viewModel.prayerSettings.value,
+            draft = draft,
+            locationSelected = if (automatic) hasDetectedLocation else citySelected,
+            addingNewPlace = adding && hasPlaces
+        )?.let(viewModel::updatePrayerSettings)
+    }
     val forPlace = if (!adding && activeName != null) " · $activeName" else ""
     val timeZones = remember(zone) {
         (listOf(zone, TimeZone.getDefault().id, "Asia/Tehran", "UTC") +
@@ -97,7 +109,7 @@ private fun PlaceEditor(viewModel: AdhkarViewModel, adding: Boolean, activeName:
             listOf(true to "تشخیص خودکار موقعیت", false to "ورود دستی موقعیت").forEach { (isAutomatic, label) ->
                 Row(Modifier.fillMaxWidth().selectable(
                     selected = automatic == isAutomatic, role = Role.RadioButton,
-                    onClick = { automatic = isAutomatic; message = "" }
+                    onClick = { automatic = isAutomatic; message = ""; persistChanges() }
                 ).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = automatic == isAutomatic, onClick = null)
                     Spacer(Modifier.width(8.dp))
@@ -114,7 +126,8 @@ private fun PlaceEditor(viewModel: AdhkarViewModel, adding: Boolean, activeName:
             zone = TimeZone.getDefault().id
             hasDetectedLocation = true
             citySelected = true
-            message = "موقعیت دریافت شد؛ منطقه زمانی از گوشی گرفته شده است. بررسی و ذخیره کنید."
+            message = "موقعیت دریافت شد؛ منطقه زمانی از گوشی گرفته شده است. آن را بررسی کنید."
+            persistChanges()
         }, onError = { message = it })
             Text(if (hasDetectedLocation) "موقعیت دریافت‌شده: ${lat.toPersianDigits()}، ${lon.toPersianDigits()}"
                 else "برای تعیین موقعیت، دکمه دریافت موقعیت را لمس کنید.")
@@ -129,7 +142,8 @@ private fun PlaceEditor(viewModel: AdhkarViewModel, adding: Boolean, activeName:
                 if (placeName.isBlank()) placeName = name.substringBefore("،").substringBefore(",").trim()
                 lat = latitude.toString(); lon = longitude.toString()
                 citySelected = true
-                message = "شهر انتخاب شد؛ منطقه زمانی را بررسی و ذخیره کنید."
+                message = "شهر انتخاب شد؛ منطقه زمانی را بررسی کنید."
+                persistChanges()
             })
         }
         ExposedDropdownMenuBox(expanded = zoneExpanded, onExpandedChange = { zoneExpanded = it }) {
@@ -148,6 +162,7 @@ private fun PlaceEditor(viewModel: AdhkarViewModel, adding: Boolean, activeName:
                         zone = id
                         zoneExpanded = false
                         message = ""
+                        persistChanges()
                     })
                 }
             }
@@ -163,7 +178,7 @@ private fun PlaceEditor(viewModel: AdhkarViewModel, adding: Boolean, activeName:
             )
             ExposedDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
                 prayerMethods.forEach { (id, label) ->
-                    DropdownMenuItem(text = { Text(label) }, onClick = { method = id; expanded = false; message = "" })
+                    DropdownMenuItem(text = { Text(label) }, onClick = { method = id; expanded = false; message = ""; persistChanges() })
                 }
             }
         }
@@ -181,13 +196,14 @@ private fun PlaceEditor(viewModel: AdhkarViewModel, adding: Boolean, activeName:
                 listOf(false to "شافعی / مالکی / حنبلی", true to "حنفی").forEach { (value, label) ->
                     DropdownMenuItem(text = { Text(label) }, onClick = {
                         hanafi = value; asrExpanded = false; message = ""
+                        persistChanges()
                     })
                 }
             }
         }
         }
         PrayerSettingsGroup("اصلاح زمان‌های محاسبه‌شده") {
-            Text("اگر با تقویم محلی تفاوت دارد، هر زمان را تا ۳۰ دقیقه زودتر یا دیرتر کنید. پس از ذخیره روی اوقات، اذان و یادآوری‌ها اعمال می‌شود.",
+            Text("اگر با تقویم محلی تفاوت دارد، هر زمان را تا ۳۰ دقیقه زودتر یا دیرتر کنید. اصلاحات مکان فعال خودکار روی اوقات، اذان و یادآوری‌ها اعمال می‌شوند.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val previewDate by produceState(Date()) {
                 while (true) { delay(60_000L); value = Date() }
@@ -217,28 +233,28 @@ private fun PlaceEditor(viewModel: AdhkarViewModel, adding: Boolean, activeName:
                             onChange = { value ->
                                 offsets = offsets.toMutableList().also { it[index] = value.coerceIn(-MAX_OFFSET_MINUTES, MAX_OFFSET_MINUTES) }
                                 message = ""
+                                persistChanges()
                             }
                         )
                     }
                 }
             }
             if (offsets.any { it != 0 }) {
-                TextButton(onClick = { offsets = List(6) { 0 }; message = "" }) { Text("حذف همهٔ اصلاحات") }
+                TextButton(onClick = { offsets = List(6) { 0 }; message = ""; persistChanges() }) { Text("حذف همهٔ اصلاحات") }
             }
-        }
-        Button(modifier = Modifier.fillMaxWidth(), onClick = {
-            val value = PrayerSettings(location.trim(), coordinateNumber(lat), coordinateNumber(lon), zone.trim(), method, hanafi, automatic, offsets)
-            when {
-                !value.isValid() -> message = "نام محل، مختصات معتبر و منطقه زمانی صحیح را وارد کنید."
-                adding && hasPlaces -> viewModel.addPlace(placeName, value)
-                else -> { viewModel.updatePrayerSettings(value); message = "تنظیمات اوقات شرعی ذخیره شد" }
-            }
-        }, enabled = if (automatic) hasDetectedLocation else citySelected,
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary)) {
-            Text(if (adding && hasPlaces) "افزودن و فعال کردن این مکان" else "ذخیره تنظیمات")
         }
         if (adding && hasPlaces) {
+            Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                val value = PrayerSettings(location.trim(), coordinateNumber(lat), coordinateNumber(lon), zone.trim(), method, hanafi, automatic, offsets)
+                when {
+                    !value.isValid() -> message = "نام محل، مختصات معتبر و منطقه زمانی صحیح را وارد کنید."
+                    else -> viewModel.addPlace(placeName, value)
+                }
+            }, enabled = if (automatic) hasDetectedLocation else citySelected,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary)) {
+                Text("افزودن و فعال کردن این مکان")
+            }
             TextButton(onClick = { viewModel.cancelAddingPlace() }, modifier = Modifier.fillMaxWidth()) { Text("انصراف") }
         }
         if (message.isNotEmpty()) Text(message)
@@ -324,6 +340,7 @@ private fun persianTimeZoneLabel(id: String, languageCode: String): String {
     val name = when {
         id == "Asia/Tehran" -> "تهران"
         id == "UTC" || id == "Etc/UTC" || id == "GMT" -> "زمان هماهنگ جهانی"
+        languageCode == "en" -> localized
         localized.any { it in 'A'..'Z' || it in 'a'..'z' } -> "منطقه زمانی"
         else -> localized
     }

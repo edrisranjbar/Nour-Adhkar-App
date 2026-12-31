@@ -226,8 +226,7 @@ private fun OnboardingStepper(currentPage: Int, language: AppLanguage) {
                         )
                     } else {
                         Text(
-                            text = if (language != AppLanguage.ARABIC) (index + 1).toPersianDigits()
-                            else (index + 1).toString(),
+                            text = language.text((index + 1).toPersianDigits()),
                             color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
@@ -391,6 +390,15 @@ private fun LanguagePage(
         subtitle = "اردو انٹرفیس اور اردو ترجمۂ قرآن",
         selected = language == AppLanguage.URDU,
         onClick = { onLanguageChange(AppLanguage.URDU) }
+    )
+    Spacer(Modifier.height(12.dp))
+    LanguageOption(
+        iconText = "EN",
+        iconContentDescription = "English",
+        title = "English",
+        subtitle = "English interface and Quran translation",
+        selected = language == AppLanguage.ENGLISH,
+        onClick = { onLanguageChange(AppLanguage.ENGLISH) }
     )
     Spacer(Modifier.height(12.dp))
     LanguageOption(

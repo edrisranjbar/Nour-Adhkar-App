@@ -13,8 +13,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -36,7 +34,7 @@ fun HomeQuickAccess(viewModel: AdhkarViewModel, fontScale: Float, onOpenPage: (S
     var draft by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var query by rememberSaveable { mutableStateOf("") }
     val shortcuts = selected.mapNotNull { id -> HomeShortcuts.all.firstOrNull { it.id == id } }
-    val columns = if (LocalConfiguration.current.screenWidthDp >= 480 && fontScale * LocalDensity.current.fontScale <= 1.3f) 3 else 2
+    val columns = 3
     fun edit() { draft = ArrayList(selected); query = ""; editing = true }
     fun toggle(id: String) {
         draft = ArrayList(if (id in draft) draft.filterNot { it == id } else draft + id)
@@ -65,7 +63,7 @@ fun HomeQuickAccess(viewModel: AdhkarViewModel, fontScale: Float, onOpenPage: (S
                 }
             }
         } else shortcuts.chunked(columns).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { shortcut ->
                     OutlinedCard(
                         onClick = {
@@ -74,15 +72,15 @@ fun HomeQuickAccess(viewModel: AdhkarViewModel, fontScale: Float, onOpenPage: (S
                                 shortcut.id == "prayer_settings" -> viewModel.openPrayerSettings()
                                 else -> onOpenPage(shortcut.id)
                             }
-                        }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp)
+                        }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)
                     ) {
-                        Column(Modifier.fillMaxWidth().heightIn(min = 104.dp).padding(horizontal = 10.dp, vertical = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                                Icon(shortcutIcon(shortcut), null, Modifier.padding(10.dp).size(24.dp),
+                        Column(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(horizontal = 8.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Icon(shortcutIcon(shortcut), null, Modifier.padding(8.dp).size(20.dp),
                                     tint = MaterialTheme.colorScheme.onSecondaryContainer)
                             }
-                            Text(language.text(shortcut.title), textAlign = TextAlign.Center, fontSize = (13 * fontScale).sp)
+                            Text(language.text(shortcut.title), textAlign = TextAlign.Center, fontSize = (12 * fontScale).sp)
                         }
                     }
                 }

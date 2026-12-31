@@ -69,7 +69,7 @@ fun AdhanPrayerSettings(viewModel: AdhkarViewModel) {
         }
         if (selected.isNotEmpty()) {
             if (!sound.isSelected) Text("برای پخش اذان، موذن را انتخاب کنید.", style = MaterialTheme.typography.bodySmall)
-            if (!location.isValid()) Text("موقعیت را در پایین همین صفحه ذخیره کنید.", style = MaterialTheme.typography.bodySmall)
+            if (!location.isValid()) Text("موقعیت را در پایین همین صفحه انتخاب کنید.", style = MaterialTheme.typography.bodySmall)
             if (!notifications) TextButton(onClick = {
                 val intent = if (Build.VERSION.SDK_INT >= 26)
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)

@@ -4,7 +4,7 @@ import com.example.data.model.ArticleItem
 
 fun ArticleItem.inLanguage(language: AppLanguage): ArticleItem {
     if (language != AppLanguage.ARABIC) return this
-    return when (id) {
+    val translated = when (id) {
         // Keyed by API post slug (see backend AppArticlesSeeder).
         "virtue-of-remembering-allah" -> copy(title = "فضل ذكر الله وبركاته في القرآن والسنة",
             summary = "ذكر الله مفتاح طمأنينة القلوب والبعد عن وساوس الشيطان والقرب من الله.",
@@ -32,4 +32,5 @@ fun ArticleItem.inLanguage(language: AppLanguage): ArticleItem {
             """.trimIndent(), readTime = "٦ دقائق للقراءة", author = "أذكار نور")
         else -> this
     }
+    return if (translated.content == content) translated else translated.copy(blocks = emptyList())
 }

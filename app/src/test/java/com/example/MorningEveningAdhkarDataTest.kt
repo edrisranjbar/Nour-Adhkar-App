@@ -12,7 +12,9 @@ class MorningEveningAdhkarDataTest {
         val morning = AdhkarData.adhkarList.getValue("morning")
         val evening = AdhkarData.adhkarList.getValue("evening")
 
-        assertEquals(22, morning.size)
+        assertEquals(24, morning.size)
+        assertEquals(100, morning.single { it.id == 23 }.targetCount)
+        assertEquals(7, morning.single { it.id == 24 }.targetCount)
         assertEquals(21, evening.size)
         assertEquals(morning.size, morning.map { it.id }.distinct().size)
         assertEquals(evening.size, evening.map { it.id }.distinct().size)

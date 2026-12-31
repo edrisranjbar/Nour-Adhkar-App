@@ -33,6 +33,14 @@ enum class QuranTranslation(
         credit = "تفسیر نور، دکتر مصطفی خرمدل"
     ),
 
+    ENGLISH_ROWWAD(
+        id = "en_rowwad",
+        language = AppLanguage.ENGLISH,
+        asset = "quran/translation-en-rowwad.txt",
+        title = "Rowwad Translation Center",
+        credit = "Rowwad Translation Center · QuranEnc.com · v1.0.22"
+    ),
+
     /** Muhammad Ibrahim Junagarhi, published on QuranEnc. Urdu default. */
     URDU_JUNAGARHI(
         id = "ur_junagarhi",
@@ -95,7 +103,7 @@ object QuranTranslations {
         input.bufferedReader(Charsets.UTF_8).forEachLine { line ->
             if (line.isBlank() || line.startsWith("#")) return@forEachLine
             val parts = line.split('|', limit = 3)
-            if (parts.size == 3) result["${parts[0]}:${parts[1]}"] = parts[2]
+            if (parts.size == 3) result["${parts[0]}:${parts[1]}"] = parts[2].replace("\\n", "\n")
         }
         return result
     }

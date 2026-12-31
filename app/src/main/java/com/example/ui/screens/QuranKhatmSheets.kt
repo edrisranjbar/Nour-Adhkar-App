@@ -347,7 +347,7 @@ internal class QuranKhatmLabels(private val language: AppLanguage) {
         "ختم القرآن · اليوم ${plan.dayNumber} من ${plan.targetDays}",
         "ختم قرآن · روز ${plan.dayNumber.toPersianDigits()} از ${plan.targetDays.toPersianDigits()}"
     )
-    fun percent(progress: Float) = "${(progress * 100).toInt().coerceIn(0, 100).toPersianDigits()}٪"
+    fun percent(progress: Float) = language.text("${(progress * 100).toInt().coerceIn(0, 100).toPersianDigits()}٪")
     fun status(status: QuranKhatmStatus) = when (status) {
         QuranKhatmStatus.AHEAD -> pick("متقدم على الخطة", "جلوتر از برنامه")
         QuranKhatmStatus.ON_TRACK -> pick("حسب الخطة", "مطابق برنامه")

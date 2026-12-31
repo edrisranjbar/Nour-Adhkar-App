@@ -79,7 +79,7 @@ fun PostPrayerReminderSettings(viewModel: AdhkarViewModel) {
         }
         if (selected.isNotEmpty()) {
             if (!location.isValid()) {
-                Text("موقعیت را در پایین همین صفحه ذخیره کنید.", style = MaterialTheme.typography.bodySmall)
+                Text("موقعیت را در پایین همین صفحه انتخاب کنید.", style = MaterialTheme.typography.bodySmall)
             }
             if (!notifications) TextButton(onClick = {
                 val intent = if (Build.VERSION.SDK_INT >= 26)

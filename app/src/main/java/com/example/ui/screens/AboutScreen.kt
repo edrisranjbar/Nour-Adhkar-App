@@ -59,7 +59,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.NightBlue
@@ -91,7 +90,7 @@ fun AboutScreen(
         onSignIn = { feedbackOpen = false; viewModel.selectTab("account") }
     )
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides LocalAppLanguage.current.layoutDirection) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -151,7 +150,9 @@ fun AboutScreen(
                             
                             // Beautifully written description directly from adhkar.ir/about concepts
                             Text(
-                                text = if (com.example.ui.language.LocalAppLanguage.current == com.example.ui.language.AppLanguage.ARABIC)
+                                text = if (appLanguage == AppLanguage.ENGLISH)
+                                    "Nour Adhkar is a free, open-source project built by volunteers. Read daily adhkar and duas, count dhikr and read the Quran offline, without ads.\n\nQuran text from Tanzil.org. English translation by Rowwad Translation Center, QuranEnc.com v1.0.22. Arabic tafsir from the King Fahd Complex, Quran.com and QUL (Tarteel).\n\nAdhkar recited by Mishary Rashid Alafasy via Makkah Live and Internet Archive. Quran audio from mp3quran.net and EveryAyah.com."
+                                else if (appLanguage == AppLanguage.ARABIC)
                                     "أذكار نور مشروع مفتوح المصدر وغير ربحي يهدف إلى تيسير قراءة الأدعية والأذكار والتسبيح للمسلمين حول العالم.\n\nنؤمن بأن ذكر الله ينبغي أن يكون متاحًا للجميع في بيئة بسيطة وجميلة، بعيدًا عن الأهداف التجارية. جميع أقسام التطبيق مجانية بالكامل، بلا إعلانات أو تتبع، ومحتواه الأساسي متاح دون إنترنت.\n\nتسجيلات الأذكار بصوت مشاري راشد العفاسي من Makkah Live وInternet Archive، وتلاوات القرآن تُبث من mp3quran.net، والتلاوة آية بآية من EveryAyah.com. نص القرآن من Tanzil Project (tanzil.net)، والتفسير الميسر من مجمع الملك فهد لطباعة المصحف الشريف، والترجمتان الفارسيتان لفريق IslamHouse.com (QuranEnc) و«تفسير نور» للدكتور مصطفى خرمدل. وتفاسير السعدي والمختصر وابن كثير والطبري والقرطبي والبغوي والجلالين من Quran.com وQUL (Tarteel)."
                                 else if (com.example.ui.language.LocalAppLanguage.current == com.example.ui.language.AppLanguage.KURDISH)
                                     """ئەزکاری نوور پرۆژەیەکی سەرچاوەکراوە و ناقازانجخوازە کە ئامانجی ئاسانکردنی خوێندنەوەی دوعا، ئەزکاری ڕۆژانە و تەسبیحاتە بۆ موسڵمانانی سەرانسەری جیهان.
@@ -248,7 +249,9 @@ fun AboutScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                val shareText = if (appLanguage == AppLanguage.ARABIC) {
+                                val shareText = if (appLanguage == AppLanguage.ENGLISH) {
+                                    "Nour Adhkar – daily adhkar, duas and reminders\n${AppLinks.STORE_WEB_URL}"
+                                } else if (appLanguage == AppLanguage.ARABIC) {
                                     "أذكار نور؛ رفيقك اليومي للذكر والدعاء والتذكير بالأعمال اليومية\n${AppLinks.STORE_WEB_URL}"
                                 } else if (appLanguage == AppLanguage.KURDISH) {
                                     """ئەزکاری نوور؛ هاوەڵی ڕۆژانەی زیکر و دوعا، بیرخەرەوەی ئەزکار و کردەوە ڕۆژانەکان

@@ -82,6 +82,7 @@ fun DailyChecklistScreen(
 ) {
     val completedIds by viewModel.dailyChecklistCompletedIds.collectAsState()
     val fontScale by viewModel.fontScale.collectAsState()
+    val builtInCompletedCount = dailyChecklistItems.count { it.id in completedIds }
 
     Column(
         modifier = Modifier
@@ -110,14 +111,14 @@ fun DailyChecklistScreen(
                 fontWeight = FontWeight.Medium
             )
             Text(
-                text = "${completedIds.size.toPersianDigits()} از ${dailyChecklistItems.size.toPersianDigits()}",
+                text = "${builtInCompletedCount.toPersianDigits()} از ${dailyChecklistItems.size.toPersianDigits()}",
                 color = SunGold,
                 fontSize = (12 * fontScale).sp,
                 fontWeight = FontWeight.Bold
             )
         }
         LinearProgressIndicator(
-            progress = { completedIds.size / dailyChecklistItems.size.toFloat() },
+            progress = { builtInCompletedCount / dailyChecklistItems.size.toFloat() },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 12.dp),
@@ -130,6 +131,7 @@ fun DailyChecklistScreen(
             contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            item(key = "personal_tasks") { PersonalChecklist(viewModel) }
             dailyChecklistSections.forEach { section ->
                 item(key = "section_${section.title}") {
                     Text(

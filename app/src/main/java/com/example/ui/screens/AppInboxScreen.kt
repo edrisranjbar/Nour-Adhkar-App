@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.language.LocalizedText as Text
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -51,8 +53,8 @@ fun AppInboxScreen(innerPadding: PaddingValues) {
         items(notices, key = { it.id }) { notice ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text((if (notice.read) "" else "●  ") + notice.title, style = MaterialTheme.typography.titleMedium)
-                    Text(notice.message, style = MaterialTheme.typography.bodyMedium)
+                    androidx.compose.material3.Text((if (notice.read) "" else "●  ") + notice.title, style = MaterialTheme.typography.titleMedium)
+                    androidx.compose.material3.Text(notice.message, style = MaterialTheme.typography.bodyMedium)
                     Text(remember(notice.date) { formatInboxDate(notice.date) }, style = MaterialTheme.typography.labelSmall)
                     if (!notice.read) OutlinedButton(onClick = {
                         scope.launch {

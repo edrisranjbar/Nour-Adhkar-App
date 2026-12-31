@@ -174,7 +174,7 @@ internal fun QuranSpotlightSearch(
                                         item {
                                             SectionLabel(
                                                 pick("الآيات", "آیه‌ها") +
-                                                    " · " + verseMatches.size.toPersianDigits() +
+                                                    " · " + localize(verseMatches.size.toPersianDigits()) +
                                                     if (verseMatches.size >= 40) "+" else ""
                                             )
                                         }
@@ -250,6 +250,11 @@ private fun SectionLabel(text: String) {
     )
 }
 
+private fun ((String, String) -> String).number(value: Int): String {
+    val digits = value.toPersianDigits()
+    return this(digits, digits)
+}
+
 @Composable
 private fun SurahResult(surah: QuranSurah, pick: (String, String) -> String, onClick: () -> Unit) {
     Row(
@@ -263,7 +268,7 @@ private fun SurahResult(surah: QuranSurah, pick: (String, String) -> String, onC
             Modifier.size(40.dp).clip(CircleShape).background(SpotlightAccent.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
-            Text(surah.number.toPersianDigits(), fontWeight = FontWeight.Bold, color = SpotlightAccent)
+            Text(pick.number(surah.number), fontWeight = FontWeight.Bold, color = SpotlightAccent)
         }
         Spacer(Modifier.size(14.dp))
         Column(Modifier.weight(1f)) {
@@ -291,8 +296,8 @@ private fun VerseResult(verse: QuranVerse, pick: (String, String) -> String, qur
     ) {
         Text(
             pick("سورة", "سوره") + " " + verse.surahName + " · " +
-                pick("آية", "آیه") + " " + verse.verseNumber.toPersianDigits() + " · " +
-                "ص " + verse.pageNumber.toPersianDigits(),
+                pick("آية", "آیه") + " " + pick.number(verse.verseNumber) + " · " +
+                pick("ص", "ص") + " " + pick.number(verse.pageNumber),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary
         )

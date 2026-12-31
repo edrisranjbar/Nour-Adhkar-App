@@ -1,6 +1,6 @@
 # App languages
 
-General settings and onboarding offer فارسی / دری / کوردی / اردو / العربية. Farsi remains the default, independently of the device language. The `app_language` preference persists the selection, and a StateFlow updates the interface immediately. Both interfaces remain RTL. A locale-specific context also localizes Android dialogs and resource strings without changing prayer calculations, saved method identifiers, timezone IDs, or reminder schedules.
+General settings and onboarding offer فارسی / دری / کوردی / اردو / English / العربية. Farsi remains the default, independently of the device language. The `app_language` preference persists the selection, and a StateFlow updates the interface immediately. English uses LTR with Latin digits. The other interfaces remain RTL. A locale-specific context also localizes Android dialogs and resource strings without changing prayer calculations, saved method identifiers, timezone IDs, or reminder schedules.
 
 The shared presentation components localize existing interface labels through the offline Arabic catalog. Formatted strings match complete templates with explicit placeholders; model IDs and stored values are not translated. Arabic mode uses Arabic digits and Arabic timezone labels. Article content has explicit Arabic variants with the same IDs. Custom entered content remains stored unchanged.
 
@@ -42,3 +42,12 @@ Urdu (`ur`, Android locale `ur-PK`) is a separate language, not a Persian varian
 Tests: `AppLanguageTest` verifies formatted text, digit conversion, default fallback, and sharing without Persian translation. Verify changing language, opening collections, and reopening the app on a device before claiming installed behavior.
 
 Android crash fix: escape both literal braces in the placeholder regexes. Android's ICU regex parser rejects the unescaped closing brace even though desktop JVM tests accepted it. The release was rebuilt and installed as a data-preserving update; switching from Persian to Arabic in Settings and a force-stop/relaunch with Arabic saved both succeeded on the connected Xiaomi 23129RAA4G. The Arabic home screen, including formatted countdown text, rendered successfully and the relaunched process had no crash-buffer entries. Release lint was skipped using the documented local-build flags.
+
+## English
+
+Choose English during setup or under Settings → General → App language. The saved code is `en`.
+`EnglishCatalog` covers the shared offline phrase keys plus additional account, checklist and reciter labels.
+Preserve positional placeholders when adding a phrase. Arabic recitations stay in Arabic, with RTL
+typesetting on the Quran page. English readers get the Rowwad translation and Arabic tafsir options.
+The app requests `/api/app-articles?locale=en` and stores this feed independently of the Persian cache.
+Only published English articles appear. Deploy the corresponding website API before shipping the app.

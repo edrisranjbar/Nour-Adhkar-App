@@ -30,9 +30,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.example.ui.language.LocalAppLanguage
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,10 +51,12 @@ fun HomeScreen(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val searchResults by viewModel.searchResults.collectAsState()
     val fontScale by viewModel.fontScale.collectAsState()
+    val articles by com.example.data.repository.ArticlesRepository.articles(LocalAppLanguage.current).collectAsState()
+    val banner = homeBanner()
     val focusManager = LocalFocusManager.current
 
     // Wrap the entire screen in Right-To-Left direction for authentic Persian UI
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides LocalAppLanguage.current.layoutDirection) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -76,15 +78,15 @@ fun HomeScreen(
                         bottom = innerPadding.calculateBottomPadding() + 16.dp
                     )
                 ) {
-                    // 0. Daily Progress -> Streak and Activity Calendar
-                    item {
-                        StreakCalendarCard(
-                            viewModel = viewModel,
-                            fontScale = fontScale
-                        )
+                    item(key = "weekly-streak") {
+                        StreakCalendarCard(viewModel = viewModel, fontScale = fontScale)
                     }
-
                     item { PrayerTimesCard(viewModel) }
+                    banner?.let { current ->
+                        item(key = "event-countdown") {
+                            Box(Modifier.animateItem()) { CountdownCard(current) }
+                        }
+                    }
 
                     // 1. Special Daily Adhkar Header
                     item {
@@ -205,8 +207,8 @@ fun HomeScreen(
                         HomeQuickAccess(viewModel, fontScale, onOpenShortcut)
                     }
 
-                    item {
-                        MonthlyActivityCard(viewModel = viewModel, fontScale = fontScale)
+                    if (articles.isNotEmpty()) item(key = "recent-articles") {
+                        HomeRecentArticles(articles, fontScale) { viewModel.selectTab("articles") }
                     }
                 }
                 // Overlay suggestions so their size changes never move dashboard items.

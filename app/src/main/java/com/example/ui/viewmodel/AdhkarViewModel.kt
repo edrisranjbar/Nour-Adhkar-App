@@ -50,6 +50,30 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
     private val database = AdhkarDatabase.getDatabase(application)
     private val repository = AdhkarRepository(database.dhikrProgressDao(), database.tasbihSessionDao())
     private val prefs = PreferenceRepository(application)
+    private val _quranFocusMode = MutableStateFlow(false)
+    val quranFocusMode = _quranFocusMode.asStateFlow()
+    fun setQuranFocusMode(enabled: Boolean) { _quranFocusMode.value = enabled }
+    private val checklistTasks = com.example.data.repository.ChecklistTaskRepository(application)
+    private val _personalChecklistTasks = MutableStateFlow(checklistTasks.all())
+    val personalChecklistTasks = _personalChecklistTasks.asStateFlow()
+    fun saveChecklistTask(task: com.example.data.repository.ChecklistTask) {
+        checklistTasks.save(task)
+        refreshPersonalTasks()
+    }
+    fun deleteChecklistTask(id: String) {
+        checklistTasks.delete(id)
+        refreshPersonalTasks()
+    }
+    fun completeChecklistTask(task: com.example.data.repository.ChecklistTask, completed: Boolean) {
+        checklistTasks.save(task.copy(completedPeriod = if (completed) task.period() else ""))
+        setDailyChecklistItemCompleted("personal_${task.id}", completed)
+        refreshPersonalTasks()
+    }
+    private fun refreshPersonalTasks() {
+        _personalChecklistTasks.value = checklistTasks.all()
+        ChecklistWidgetProvider.updateAll(getApplication())
+        com.example.data.repository.ProgressSyncRepository.sync(getApplication())
+    }
     private val notificationManager = AdhkarNotificationManager(application)
 
     private val _homeShortcuts = MutableStateFlow(prefs.getHomeShortcuts())
@@ -72,10 +96,24 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
     fun setAppLanguage(language: com.example.ui.language.AppLanguage) {
         prefs.setAppLanguage(language)
         _appLanguage.value = language
+        com.example.prayer.PrayerCountdownNotification(getApplication()).refresh()
         ChecklistWidgetProvider.updateAll(getApplication())
     }
 
     private val _adhanSound = MutableStateFlow(prefs.getAdhanSound())
+    private val _prayerCountdownEnabled = MutableStateFlow(prefs.isPrayerCountdownEnabled())
+    val prayerCountdownEnabled = _prayerCountdownEnabled.asStateFlow()
+    private val stopObservingPrayerCountdown = prefs.observePrayerCountdownEnabled {
+        _prayerCountdownEnabled.value = it
+    }
+    fun refreshPrayerCountdownPreference() {
+        _prayerCountdownEnabled.value = prefs.isPrayerCountdownEnabled()
+    }
+    fun setPrayerCountdownEnabled(enabled: Boolean) {
+        prefs.setPrayerCountdownEnabled(enabled)
+        _prayerCountdownEnabled.value = enabled
+        com.example.prayer.PrayerCountdownNotification(getApplication()).refresh()
+    }
     val adhanSound = _adhanSound.asStateFlow()
     fun setAdhanSound(sound: com.example.prayer.AdhanSound) {
         prefs.setAdhanSound(sound)
@@ -286,6 +324,8 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
     val allProgress: StateFlow<List<DhikrProgressEntity>> = repository.getAllProgress()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val lastDhikrDay = MutableStateFlow(prefs.lastDhikrDay())
+
     private val searchIndex = snapshotFlow { AdhkarData.categories to AdhkarData.adhkarList }
         .combine(_appLanguage) { (categories, items), language ->
             AdhkarSearchIndex(categories, items, language::text, language.showPersianTranslation)
@@ -343,6 +383,7 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             com.example.data.repository.ProgressSyncRepository.restored.collect {
+                _personalChecklistTasks.value = checklistTasks.all()
                 _activityDayKeys.value = prefs.getActivityDayKeys()
                 _dailyChecklistCompletedIds.value = prefs.getDailyChecklistCompletedIds()
                 _checklistCompletionCounts.value = prefs.getChecklistCompletionCounts(30)
@@ -401,11 +442,12 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
     fun incrementDhikr(categoryId: String, dhikrId: Int, targetCount: Int) {
         viewModelScope.launch {
             _activityDayKeys.value = prefs.markActivityToday()
+            lastDhikrDay.value = prefs.markDhikrToday()
             val categoryCompleted = repository.incrementDhikrCount(categoryId, dhikrId, targetCount)
             if (categoryCompleted) {
                 prefs.markAdhkarCompletedToday(categoryId)
             }
-            playHapticAndAudio()
+            playCountSound()
         }
     }
 
@@ -429,6 +471,7 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
 
     // Tasbih triggers
     fun incrementTasbih() {
+        lastDhikrDay.value = prefs.markDhikrToday()
         val currentDhikr = _selectedTasbihDhikr.value
         val newCount = (_tasbihCounts.value[currentDhikr] ?: 0) + 1
         val updatedMap = _tasbihCounts.value.toMutableMap().apply {
@@ -572,6 +615,7 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Re-reads state the home-screen widget may have changed while the app was in the background. */
     fun reloadWidgetChangedState() {
+        _personalChecklistTasks.value = checklistTasks.all()
         _dailyChecklistCompletedIds.value = prefs.getDailyChecklistCompletedIds()
         _checklistCompletionCounts.value = prefs.getChecklistCompletionCounts(30)
         _activityDayKeys.value = prefs.getActivityDayKeys()
@@ -590,10 +634,28 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
         _emotionalAyah.value = getEmotionalAyah(feeling)
     }
 
+    // Also recognize progress already recorded today before installing this version.
+    internal val hasDhikrToday = combine(
+        lastDhikrDay, allProgress, recentTasbihSessions, repository.dayTicker()
+    ) { markedDay, rows, sessions, now ->
+        val start = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        markedDay == start ||
+            rows.any { it.currentCount > 0 && it.lastUpdated in start..now } ||
+            sessions.any { it.count > 0 && it.timestamp in start..now }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000, 0), false)
+
     fun clearAllUserData() {
         viewModelScope.launch {
             repository.resetAllProgress()
             repository.clearTasbihHistory()
+            prefs.clearDhikrDay()
+            lastDhikrDay.value = 0L
             prefs.clearTasbihCounts()
             _tasbihCounts.value = emptyMap()
             _tasbihCount.value = 0
@@ -614,6 +676,16 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun playHapticAndAudio() {
+        vibrate(50L)
+        playCountSound()
+    }
+
+    /** Adhkar counters use sound; only advancing to another dhikr uses vibration. */
+    fun vibrateForNextDhikr() {
+        vibrate(100L)
+    }
+
+    private fun vibrate(durationMillis: Long) {
         // Haptic feedback
         if (_vibrationEnabled.value) {
             try {
@@ -626,16 +698,19 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator.vibrate(VibrationEffect.createOneShot(50, VibrationEffect.DEFAULT_AMPLITUDE))
+                    vibrator.vibrate(VibrationEffect.createOneShot(durationMillis, VibrationEffect.DEFAULT_AMPLITUDE))
                 } else {
                     @Suppress("DEPRECATION")
-                    vibrator.vibrate(50)
+                    vibrator.vibrate(durationMillis)
                 }
             } catch (e: Exception) {
                 // ignore haptic exception to prevent any potential crash
             }
         }
 
+    }
+
+    private fun playCountSound() {
         // Sound feedback
         if (_soundEnabled.value) {
             try {
@@ -647,6 +722,7 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        stopObservingPrayerCountdown()
         checklistCompletionSound.release()
         toneGenerator?.release()
         super.onCleared()

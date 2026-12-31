@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -59,42 +60,39 @@ fun PrayerTimesCard(viewModel: AdhkarViewModel) {
             .firstOrNull { it.first != "طلوع" && it.second != null && it.second!!.time / 60_000 > now.time / 60_000 }
     }
     Card(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = cardSurface, contentColor = foreground),
         border = BorderStroke(1.dp, line)
     ) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("اوقات شرعی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    val activePlace = places.active
-                    if (activePlace != null && settings.isValid()) {
-                        Spacer(Modifier.height(4.dp))
-                        ActivePlaceChip(activePlace.name, accent, onClick = { showPlaces = true })
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.LocationOn, null, Modifier.size(16.dp), tint = accent)
-                            Spacer(Modifier.width(4.dp))
-                            Text("موقعیت شما", style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (settings.isValid()) {
+                    Text("اوقات شرعی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClickLabel = "تنظیمات اوقات شرعی") {
+                            viewModel.openPrayerSettings()
+                        }.heightIn(min = 48.dp).wrapContentHeight())
+                    Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.CenterEnd) {
+                        val activePlace = places.active
+                        ActivePlaceChip(activePlace?.name ?: "موقعیت شما", accent) {
+                            if (activePlace != null) showPlaces = true else viewModel.openPrayerSettings()
                         }
                     }
-                }
-                IconButton(onClick = { viewModel.openPrayerSettings() }) {
-                    Icon(Icons.Default.Settings, contentDescription = "تنظیمات اوقات شرعی",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Column(Modifier.weight(1f)) {
+                        Text("اوقات شرعی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("موقعیت خود را انتخاب کنید.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    OutlinedButton(onClick = { viewModel.openPrayerSettings() },
+                        border = BorderStroke(1.dp, accent),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = accent)) {
+                        Text("تعیین موقعیت")
+                    }
                 }
             }
-            if (!settings.isValid()) {
-                Text("موقعیت خود را مشخص کنید تا زمان نمازها و زمان باقی‌مانده تا نماز بعدی را اینجا ببینید.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = { viewModel.openPrayerSettings() },
-                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = cardSurface)) {
-                    Text("تعیین موقعیت")
-                }
-            } else if (schedules == null) {
+            if (settings.isValid() && schedules == null) {
                 Text("محاسبه اوقات برای این موقعیت ممکن نیست. تنظیمات موقعیت را بررسی کنید.")
-            } else {
+            } else if (schedules != null) {
                 if (next != null) {
                     val minutes = ((next.second!!.time - now.time + 59_999) / 60_000).coerceAtLeast(1)
                     val remaining = when {
