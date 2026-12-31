@@ -93,7 +93,7 @@ fun AdhanSoundSettings(viewModel: AdhkarViewModel) {
                     onValueChange = {},
                     readOnly = true,
                     singleLine = true,
-                    label = { Text("موذن") },
+                    label = { Text("صدای اذان") },
                     placeholder = { Text("انتخاب کنید") },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                     modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()

@@ -1,0 +1,5 @@
+<resources>
+    <string name="checklist_widget_name">Daily checklist</string>
+    <string name="checklist_widget_description">View and complete daily tasks from your home screen</string>
+    <string name="app_name">Nour Adhkar</string>
+</resources>

@@ -88,7 +88,7 @@ internal fun HomeSearchField(
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = SunGold,
             unfocusedBorderColor = SoftBorder,

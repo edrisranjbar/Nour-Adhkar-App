@@ -115,9 +115,9 @@ fun StreakCalendarCard(
         buildWeekActivity(allProgress, recentSessions, activityDayKeys, streakState)
     }
 
-    var showStreakDialog by remember { mutableStateOf(false) }
+    var showStreakDialog by remember(streak > 0) { mutableStateOf(false) }
 
-    if (showStreakDialog) {
+    if (showStreakDialog && streak > 0) {
         StreakCelebrationDialog(
             streakCount = streak,
             pastDays = days,
@@ -130,7 +130,7 @@ fun StreakCalendarCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .clickable { showStreakDialog = true },
+            .then(if (streak > 0) Modifier.clickable { showStreakDialog = true } else Modifier),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, SoftBorder),
@@ -174,25 +174,27 @@ fun StreakCalendarCard(
                 }
 
                 // Flame Badge
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(10.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.LocalFireDepartment,
-                        contentDescription = null,
-                        tint = Color(0xFFFF9800),
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = "${streak.toPersianDigits()} روز متوالی",
-                        fontSize = (11.5 * fontScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFFF9800)
-                    )
+                if (streak > 0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(10.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocalFireDepartment,
+                            contentDescription = null,
+                            tint = Color(0xFFFF9800),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "${streak.toPersianDigits()} روز متوالی",
+                            fontSize = (11.5 * fontScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFF9800)
+                        )
+                    }
                 }
             }
 

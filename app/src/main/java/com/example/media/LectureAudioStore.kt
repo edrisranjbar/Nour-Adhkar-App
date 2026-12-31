@@ -24,7 +24,11 @@ class LectureAudioStore(context: Context) {
         return File(root, "$key.audio")
     }
 
-    suspend fun getOrDownload(lectureId: String, url: String, progress: (Int?) -> Unit): File = downloads.withLock {
+    internal suspend fun getOrDownload(
+        lectureId: String, url: String,
+        onBuffered: (GrowingLectureSource) -> Unit,
+        progress: (Int?) -> Unit
+    ): File = downloads.withLock {
         val destination = file(lectureId, url)
         if (destination.isFile && destination.length() > 0) return@withLock destination
         if (!root.isDirectory && !root.mkdirs()) throw IOException("storage")
@@ -34,12 +38,15 @@ class LectureAudioStore(context: Context) {
         connection.connectTimeout = 15_000
         connection.readTimeout = 15_000
         connection.setRequestProperty("Accept-Encoding", "identity")
+        var source: GrowingLectureSource? = null
         try {
             progress(null)
             if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("http")
             val type = connection.contentType.orEmpty().lowercase()
             if (type.contains("text") || type.contains("html") || type.contains("json")) throw IOException("not audio")
-            val length = connection.getHeaderFieldLong("Content-Length", -1)
+            val length = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
+            val validator = connection.getHeaderField("ETag")?.takeUnless { it.startsWith("W/") }
+                ?: connection.getHeaderField("Last-Modified")
             if (length > 0 && root.usableSpace < length + 1_048_576) throw AudioStorageFullException()
             var total = 0L
             connection.inputStream.use { input ->
@@ -51,13 +58,22 @@ class LectureAudioStore(context: Context) {
                         if (read < 0) break
                         output.write(buffer, 0, read)
                         total += read
+                        if (source == null && total >= 32 * 1024) {
+                            val reader = GrowingLectureSource(part, url, length, validator)
+                            source = reader
+                            reader.publish(total)
+                            onBuffered(reader)
+                        } else {
+                            source?.publish(total)
+                        }
                         progress(if (length > 0) (total * 100 / length).coerceIn(0, 100).toInt() else null)
                     }
+                    if (total == 0L || (length > 0 && total != length)) throw IOException("truncated")
+                    source?.publish(total, complete = true)
                     output.fd.sync()
                 }
             }
             currentCoroutineContext().ensureActive()
-            if (total == 0L || (length > 0 && total != length)) throw IOException("truncated")
             val metadata = MediaMetadataRetriever()
             try {
                 metadata.setDataSource(part.absolutePath)
@@ -68,6 +84,9 @@ class LectureAudioStore(context: Context) {
             currentCoroutineContext().ensureActive()
             if (!part.renameTo(destination)) throw IOException("storage")
             destination
+        } catch (e: Exception) {
+            source?.close()
+            throw e
         } finally {
             connection.disconnect()
             part.delete()

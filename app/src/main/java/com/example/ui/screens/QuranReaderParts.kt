@@ -1,8 +1,27 @@
 package com.example.ui.screens
 
 import com.example.ui.language.text
+import android.graphics.Paint
+import android.graphics.Rect
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
+import androidx.core.content.res.ResourcesCompat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,16 +31,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,11 +51,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -45,22 +65,21 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.quran.MadaniLine
 import com.example.quran.QuranPage
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import com.example.quran.QuranVerse
 import com.example.quran.QuranKhatmGoal
 import com.example.quran.QuranKhatmPlan
-import com.example.ui.theme.UthmanicHafs
 import com.example.ui.util.toPersianDigits
+
+internal val QuranHeaderHeight = 58.dp
 
 @Composable
 internal fun QuranPageView(
+    headerVisible: Boolean,
     page: QuranPage,
     palette: QuranPalette,
     labels: QuranLabels,
@@ -72,30 +91,29 @@ internal fun QuranPageView(
     onOpenSurahPicker: () -> Unit,
     onOpenPagePicker: () -> Unit,
     onSurahFocused: () -> Unit,
+    onToggleFocus: () -> Unit = {},
     onVerseSelected: (QuranVerse) -> Unit
 ) {
+    val toggleFocus by androidx.compose.runtime.rememberUpdatedState(onToggleFocus)
     val verseById = remember(page) { page.verses.associateBy { it.id } }
-    val surahSections = remember(page) {
-        page.verses.fold(mutableListOf<MutableList<QuranVerse>>()) { sections, verse ->
-            val current = sections.lastOrNull()
-            if (current == null || current.last().surahNumber != verse.surahNumber) {
-                sections += mutableListOf(verse)
-            } else {
-                current += verse
-            }
-            sections
+    LaunchedEffect(page, focusedSurahNumber) {
+        if (focusedSurahNumber != null && page.verses.any { it.surahNumber == focusedSurahNumber }) {
+            onSurahFocused()
         }
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer()
             .background(palette.page)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+                .height(QuranHeaderHeight)
+                .padding(horizontal = 20.dp)
+                .then(if (headerVisible) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -104,84 +122,102 @@ internal fun QuranPageView(
                 contentDescription = labels.goToSurah,
                 palette = palette,
                 onClick = onOpenSurahPicker,
-                modifier = Modifier.weight(1f)
-            )
-            QuranHeaderSelector(
-                text = "${labels.page} ${page.number.toPersianDigits()}",
-                contentDescription = labels.goToPage,
-                palette = palette,
-                onClick = onOpenPagePicker
+                enabled = headerVisible,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
             )
         }
-        HorizontalDivider(color = palette.header.copy(alpha = 0.35f))
         // A mushaf page is one fixed page: scale the text to fit the available height instead of scrolling.
         BoxWithConstraints(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .weight(1f)
+                .widthIn(max = 680.dp)
+                .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .pointerInput(Unit) { detectTapGestures(onTap = { toggleFocus() }) },
+            contentAlignment = Alignment.Center
         ) {
-            val textMeasurer = rememberTextMeasurer()
+            val context = LocalContext.current
             val density = LocalDensity.current
-            val textAlign = if (page.number <= 2) TextAlign.Center else TextAlign.Justify
-            // Temporary focus changes only span colors; keep page fitting independent of it.
-            val sectionTexts = remember(surahSections, highlights, notes, palette) {
-                surahSections.map { it.asMushafText(highlights, notes, palette, playingVerseId = null) }
+            val rowHeight = with(density) {
+                val slotHeight = (constraints.maxHeight / page.lines.size).toDp()
+                minOf(slotHeight, QURAN_VERSE_LINE_HEIGHT_SP.sp.toDp())
             }
-            val pageHasPlayingVerse = playingVerseId != null && playingVerseId in verseById
-            val pageHasSearchFocus = searchFocusedVerseId != null && searchFocusedVerseId in verseById
-            val displayTexts = remember(sectionTexts, pageHasPlayingVerse, playingVerseId, searchFocusedVerseId) {
-                if (!pageHasPlayingVerse && !pageHasSearchFocus) sectionTexts
-                else surahSections.map { it.asMushafText(highlights, notes, palette, playingVerseId, searchFocusedVerseId) }
+            val scale = with(density) { rowHeight.toPx() / QURAN_VERSE_LINE_HEIGHT_SP.sp.toPx() }
+            val baseText = remember(page, highlights, notes, palette) {
+                page.verses.asMushafText(highlights, notes, palette, playingVerseId = null)
             }
-            val openingBismillahs = surahSections.map { verses ->
-                verses.first().takeIf { it.verseNumber == 1 }?.let { it.bismillah.orEmpty() }
+            val displayPlayingVerse = playingVerseId?.takeIf(verseById::containsKey)
+            val displaySearchVerse = searchFocusedVerseId?.takeIf(verseById::containsKey)
+            val displayText = remember(baseText, displayPlayingVerse, displaySearchVerse) {
+                if (displayPlayingVerse == null && displaySearchVerse == null) baseText
+                else page.verses.asMushafText(highlights, notes, palette, displayPlayingVerse, displaySearchVerse)
             }
-            val maxWidthPx = constraints.maxWidth
-            val maxHeightPx = constraints.maxHeight
-            val scale = remember(sectionTexts, openingBismillahs, maxWidthPx, maxHeightPx, density, textAlign) {
-                fitQuranPageScale(
-                    textMeasurer = textMeasurer,
-                    density = density,
-                    maxWidthPx = maxWidthPx,
-                    maxHeightPx = maxHeightPx,
-                    sectionTexts = sectionTexts,
-                    openingBismillahs = openingBismillahs,
-                    textAlign = textAlign
-                )
-            }
-            LaunchedEffect(focusedSurahNumber) {
-                if (focusedSurahNumber != null && surahSections.any { it.first().surahNumber == focusedSurahNumber }) {
-                    onSurahFocused()
+            // Styling adds spans without moving any characters, so both versions share these ranges.
+            val ranges = remember(page, baseText.text) { madaniLineRanges(page, baseText.text) }
+            // Keep the text column proportional on wide or short displays.
+            val pageWidth = minOf(maxWidth, rowHeight * 10)
+            val widthPx = with(density) { pageWidth.roundToPx() }
+            val lineStyles = remember(page, ranges, baseText.text, scale, widthPx, density, context) {
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                    typeface = ResourcesCompat.getFont(context, R.font.digital_khatt_old_madina)
+                    textSize = with(density) { (QURAN_VERSE_FONT_SP * scale).sp.toPx() }
+                }
+                page.lines.mapIndexed { index, line ->
+                    if (line is MadaniLine.Ayahs) {
+                        val range = ranges[index]
+                        fitMadaniLine(
+                            paint, baseText.text.substring(range),
+                            scale, widthPx, line.centered
+                        )
+                    } else null
                 }
             }
+
             Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = if (page.number <= 2) Arrangement.Center else Arrangement.Top
+                modifier = Modifier.width(pageWidth),
+                verticalArrangement = Arrangement.Center
             ) {
-                surahSections.forEachIndexed { index, verses ->
-                    val openingVerse = verses.first()
-                    if (openingVerse.verseNumber == 1) {
-                        SurahOpeningHeader(
-                            surahName = openingVerse.surahName,
-                            bismillah = openingVerse.bismillah,
-                            palette = palette,
-                            scale = scale
-                        )
-                    }
-                    val sectionText = displayTexts[index]
-                    ClickableText(
-                        text = sectionText,
-                        modifier = Modifier.fillMaxWidth(),
-                        style = quranVerseStyle(scale, textAlign).copy(color = palette.text),
-                        onClick = { offset ->
-                            sectionText.getStringAnnotations(tag = VERSE_TAG, start = offset, end = offset)
-                                .firstOrNull()
-                                ?.let { annotation -> verseById[annotation.item]?.let(onVerseSelected) }
+                page.lines.forEachIndexed { index, line ->
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(rowHeight),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when (line) {
+                            is MadaniLine.Heading -> SurahOpeningHeader(line, palette)
+                            is MadaniLine.Bismillah -> Text(
+                                text = line.text,
+                                style = bismillahStyle(scale, openingPage = page.number <= 2),
+                                color = palette.text,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            is MadaniLine.Ayahs -> {
+                                val range = ranges[index]
+                                val fit = requireNotNull(lineStyles[index])
+                                val lineText = remember(displayText, range, fit) {
+                                    fit.applySpacing(displayText.subSequence(range.first, range.last + 1))
+                                }
+                                MadaniAyahLine(
+                                    text = lineText,
+                                    style = fit.style.copy(color = palette.text),
+                                    onTap = { toggleFocus() },
+                                    onVerseSelected = { verseById[it]?.let(onVerseSelected) }
+                                )
+                            }
                         }
-                    )
+                    }
                 }
             }
         }
+
+        QuranHeaderSelector(
+            text = labels.number(page.number),
+            contentDescription = labels.goToPage,
+            palette = palette,
+            onClick = onOpenPagePicker,
+            modifier = Modifier.align(Alignment.End).padding(horizontal = 12.dp)
+        )
     }
 }
 
@@ -192,12 +228,13 @@ internal fun QuranHeaderSelector(
     contentDescription: String,
     palette: QuranPalette,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -217,48 +254,112 @@ internal fun QuranHeaderSelector(
     }
 }
 
+private val madaniToken = Regex("[^ ]+")
+
+private fun madaniLineRanges(page: QuranPage, text: String): List<IntRange> {
+    val tokens = madaniToken.findAll(text).map { it.range }.toList()
+    var start = 0
+    return page.lines.map { line ->
+        if (line is MadaniLine.Ayahs) {
+            val end = start + line.tokenCount
+            val range = tokens[start].first..tokens[end - 1].last
+            start = end
+            range
+        } else IntRange.EMPTY
+    }
+}
+
 @Composable
-internal fun SurahOpeningHeader(
-    surahName: String,
-    bismillah: String?,
-    palette: QuranPalette,
-    scale: Float = 1f
+private fun MadaniAyahLine(
+    text: AnnotatedString,
+    style: TextStyle,
+    onTap: () -> Unit,
+    onVerseSelected: (String) -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height((SURAH_HEADER_HEIGHT_DP * scale).dp)
-            .padding(top = (4 * scale).dp, bottom = (10 * scale).dp),
+    var layout by remember(text, style) { androidx.compose.runtime.mutableStateOf<TextLayoutResult?>(null) }
+    val tap by androidx.compose.runtime.rememberUpdatedState(onTap)
+    val selectVerse by androidx.compose.runtime.rememberUpdatedState(onVerseSelected)
+    Text(
+        text = text,
+        modifier = Modifier.fillMaxWidth().pointerInput(text, style) {
+            detectTapGestures(
+                onTap = { tap() },
+                onLongPress = { position ->
+                    val result = layout ?: return@detectTapGestures
+                    if (position.x >= result.getLineLeft(0) && position.x <= result.getLineRight(0)) {
+                        val offset = result.getOffsetForPosition(position)
+                        text.getStringAnnotations(VERSE_TAG, offset, offset)
+                            .firstOrNull()?.let { selectVerse(it.item) }
+                    }
+                }
+            )
+        },
+        style = style,
+        maxLines = 1,
+        softWrap = false,
+        // Let Arabic strokes extend beyond their measured advance into the page margin.
+        overflow = TextOverflow.Visible,
+        onTextLayout = { layout = it }
+    )
+}
+
+@Composable
+private fun SurahOpeningHeader(line: MadaniLine.Heading, palette: QuranPalette) {
+    val context = LocalContext.current
+    val titleFont = remember(context) {
+        requireNotNull(ResourcesCompat.getFont(context, R.font.quran_surah_names_v1))
+    }
+    // The title font maps U+E001–U+E072 to surah names and U+E000 to the word Surah.
+    val title = "${(0xE000 + line.surahNumber).toChar()}\uE000"
+    val paint = remember(titleFont, palette.text) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = titleFont
+            color = palette.text.toArgb()
+            textSize = 100f
+        }
+    }
+    val bounds = remember(title, paint) {
+        Rect().apply { paint.getTextBounds(title, 0, title.length, this) }
+    }
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().semantics {
+            heading()
+            contentDescription = line.text
+        },
         contentAlignment = Alignment.Center
     ) {
-        Image(
-            painter = painterResource(R.drawable.quran_surah_ornament),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.FillBounds
-        )
-        Text(
-            text = "سُورَةُ $surahName",
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset(y = (-3).dp),
-            fontFamily = UthmanicHafs,
-            fontSize = (18 * scale).sp,
-            lineHeight = (24 * scale).sp,
-            color = palette.text,
-            textAlign = TextAlign.Center,
-            maxLines = 1
-        )
-    }
-    if (!bismillah.isNullOrBlank()) {
-        Text(
-            text = bismillah,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = (BISMILLAH_BOTTOM_PADDING_DP * scale).dp),
-            style = bismillahStyle(scale),
-            color = palette.text
-        )
+        val bandHeight = minOf(maxHeight * 0.72f, maxWidth / 11.5f)
+        Box(modifier = Modifier.fillMaxWidth().height(bandHeight)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = 0.6.dp.toPx()
+                val top = stroke / 2
+                val bottom = size.height - top
+                drawLine(palette.accent, Offset(0f, top), Offset(size.width, top), stroke)
+                drawLine(palette.accent, Offset(0f, bottom), Offset(size.width, bottom), stroke)
+            }
+            val end = painterResource(R.drawable.quran_madani_header_end)
+            val tint = ColorFilter.tint(palette.accent)
+            val endSize = Modifier.size(width = bandHeight * 2.35f, height = bandHeight)
+            Image(
+                painter = end, contentDescription = null, colorFilter = tint,
+                modifier = endSize.align(AbsoluteAlignment.CenterLeft)
+            )
+            Image(
+                painter = end, contentDescription = null, colorFilter = tint,
+                modifier = endSize.align(AbsoluteAlignment.CenterRight).graphicsLayer { scaleX = -1f }
+            )
+            Canvas(Modifier.fillMaxSize()) {
+                val fit = minOf(size.width * 0.53f / bounds.width(), size.height * 0.82f / bounds.height())
+                drawIntoCanvas { canvas ->
+                    val native = canvas.nativeCanvas
+                    native.save()
+                    native.translate(center.x, center.y)
+                    native.scale(fit, fit)
+                    native.drawText(title, -bounds.exactCenterX(), -bounds.exactCenterY(), paint)
+                    native.restore()
+                }
+            }
+        }
     }
 }
 
@@ -271,7 +372,7 @@ internal fun List<QuranVerse>.asMushafText(
     playingVerseId: String?,
     searchFocusedVerseId: String? = null
 ): AnnotatedString = buildAnnotatedString {
-    forEach { verse ->
+    forEachIndexed { index, verse ->
         pushStringAnnotation(tag = VERSE_TAG, annotation = verse.id)
         val highlight = highlightChoices.firstOrNull { it.id == highlights[verse.id] }?.color
         // Search focus must remain visible even while this verse is being recited.
@@ -287,13 +388,13 @@ internal fun List<QuranVerse>.asMushafText(
                 textDecoration = if (notes[verse.id].isNullOrBlank()) null else TextDecoration.Underline
             )
         ) {
-            append(verse.displayText)
-            // The KFGQPC font draws Arabic-Indic digits inside its own ayah ornament, so no U+06DD here.
-            append('\u00A0')
+            append(verse.madaniText)
+            append(' ')
             withStyle(SpanStyle(color = palette.accent)) {
+                append('\u06DD')
                 append(verse.verseNumber.toArabicIndicDigits())
             }
-            append(' ')
+            if (index < lastIndex) append(' ')
         }
         pop()
     }

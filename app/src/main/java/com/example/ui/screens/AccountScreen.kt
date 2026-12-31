@@ -8,6 +8,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.border
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.LayoutDirection
+import com.example.ui.language.LocalAppLanguage
+import com.example.ui.language.text
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +48,7 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.example.ui.language.LocalizedIcon as Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -55,7 +57,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.example.ui.language.LocalizedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -110,6 +112,7 @@ fun AccountScreen(
 ) {
     val context = LocalContext.current
     LaunchedInit(context)
+    val language = LocalAppLanguage.current
     val user by AccountRepository.user.collectAsState()
     val current = user
     if (current == null) {
@@ -132,7 +135,7 @@ fun AccountScreen(
             AccountRepository.logout(context)
             android.widget.Toast.makeText(
                 context.applicationContext,
-                "با موفقیت از حساب خود خارج شدید.",
+                language.text("با موفقیت از حساب خود خارج شدید."),
                 android.widget.Toast.LENGTH_SHORT
             ).show()
         }
@@ -152,7 +155,7 @@ private fun Avatar(user: AccountUser?, size: Int) {
     ) {
         val initial = user?.let { (it.name.ifBlank { it.email }).trim().firstOrNull()?.uppercase() }
         if (initial != null) {
-            Text(initial, color = Color.White, fontSize = (size * 0.44f).sp, fontWeight = FontWeight.Bold)
+            androidx.compose.material3.Text(initial, color = Color.White, fontSize = (size * 0.44f).sp, fontWeight = FontWeight.Bold)
         } else {
             Icon(Icons.Rounded.Person, null, tint = Color.White, modifier = Modifier.size((size * 0.56f).dp))
         }
@@ -205,7 +208,7 @@ private fun DetailRow(icon: ImageVector, label: String, value: String) {
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.bodyLarge)
+            androidx.compose.material3.Text(value, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }
@@ -215,6 +218,7 @@ private fun DetailRow(icon: ImageVector, label: String, value: String) {
 fun DrawerProfileHeader(streak: Int, onClick: () -> Unit) {
     val context = LocalContext.current
     LaunchedInit(context)
+    val language = LocalAppLanguage.current
     val user by AccountRepository.user.collectAsState()
     val current = user
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), color = ProfileGreenDark) {
@@ -228,41 +232,43 @@ fun DrawerProfileHeader(streak: Int, onClick: () -> Unit) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Avatar(current, size = 64)
                 Spacer(Modifier.weight(1f))
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = "زنجیره ${streak.toPersianDigits()} روزه"
-                        },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Rounded.LocalFireDepartment,
-                        contentDescription = null,
-                        tint = Color(0xFFFFB74D),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.size(3.dp))
-                    Text(
-                        streak.toPersianDigits(),
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                if (streak > 0) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = language.text("زنجیره ${streak.toPersianDigits()} روزه")
+                            },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.LocalFireDepartment,
+                            contentDescription = null,
+                            tint = Color(0xFFFFB74D),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.size(3.dp))
+                        Text(
+                            streak.toPersianDigits(),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(14.dp))
-            Text(
-                current?.name?.ifBlank { null } ?: if (current == null) "ورود / ثبت‌نام" else current.email,
+            androidx.compose.material3.Text(
+                current?.name?.ifBlank { null } ?: if (current == null) language.text("ورود / ثبت‌نام") else current.email,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 1
             )
-            Text(
-                current?.email ?: "مشاهده پروفایل و دستاوردها",
+            androidx.compose.material3.Text(
+                current?.email ?: language.text("مشاهده پروفایل و دستاوردها"),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.8f),
                 maxLines = 1
@@ -471,7 +477,7 @@ internal class AuthController(
                 resetEmail = null
                 password = newPassword
                 android.widget.Toast.makeText(
-                    context.applicationContext, "رمز عبور شما تغییر کرد و وارد حساب شدید.", android.widget.Toast.LENGTH_SHORT
+                    context.applicationContext, com.example.data.repository.PreferenceRepository(context).getAppLanguage().text("رمز عبور شما تغییر کرد و وارد حساب شدید."), android.widget.Toast.LENGTH_SHORT
                 ).show()
                 handle(result)
             }
@@ -709,7 +715,7 @@ internal fun VerificationStep(auth: AuthController, modifier: Modifier = Modifie
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
-        Text(email, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        androidx.compose.material3.Text(email, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
 
         CodeInput(code, auth::onCodeChange, focusRequester, "کد تأیید ۵ رقمی")
 

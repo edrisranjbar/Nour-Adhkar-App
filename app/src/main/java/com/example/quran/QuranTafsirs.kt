@@ -80,7 +80,7 @@ enum class QuranTafsir(
          */
         fun optionsFor(language: AppLanguage): List<QuranTafsir> = when (language) {
             AppLanguage.FARSI, AppLanguage.DARI -> entries.sortedBy { it.textLanguage != AppLanguage.FARSI }
-            AppLanguage.ARABIC, AppLanguage.URDU, AppLanguage.KURDISH -> entries.filter { it.textLanguage == AppLanguage.ARABIC }
+            AppLanguage.ENGLISH, AppLanguage.ARABIC, AppLanguage.URDU, AppLanguage.KURDISH -> entries.filter { it.textLanguage == AppLanguage.ARABIC }
         }
 
         /** The saved choice if offered for [language], otherwise its first option. */

@@ -182,14 +182,14 @@ fun EmotionalAyahCard(viewModel: AdhkarViewModel, fontScale: Float) {
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         if (com.example.ui.language.LocalAppLanguage.current.showPersianTranslation) {
-                        Text(
-                            text = emotionalAyah.translation.toPersianDigits(),
-                            fontSize = (12.5 * fontScale).sp,
-                            lineHeight = (19 * fontScale).sp,
-                            color = TextPersian,
-                            textAlign = TextAlign.Right,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                            Text(
+                                text = emotionalAyah.translation.toPersianDigits(),
+                                fontSize = (12.5 * fontScale).sp,
+                                lineHeight = (19 * fontScale).sp,
+                                color = TextPersian,
+                                textAlign = TextAlign.Right,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                         Spacer(modifier = Modifier.height(9.dp))
                         Text(
@@ -199,15 +199,6 @@ fun EmotionalAyahCard(viewModel: AdhkarViewModel, fontScale: Float) {
                             color = SunGold,
                             modifier = Modifier.align(Alignment.End)
                         )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        if (com.example.ui.language.LocalAppLanguage.current.showPersianTranslation) {
-                        Text(
-                            text = emotionalAyah.translationSource,
-                            fontSize = (9.5 * fontScale).sp,
-                            color = TextPersian.copy(alpha = 0.72f),
-                            modifier = Modifier.align(Alignment.End)
-                        )
-                        }
                     }
                 }
             }

@@ -22,10 +22,14 @@ class ChecklistWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         if (intent.action == ACTION_TOGGLE_ITEM) {
             val itemId = intent.getStringExtra(EXTRA_ITEM_ID) ?: return
-            if (DailyChecklistData.items.none { it.id == itemId }) return
+            val tasks = com.example.data.repository.ChecklistTaskRepository(context)
+            val personal = tasks.all().find { "personal_${it.id}" == itemId }
+            if (personal == null && DailyChecklistData.items.none { it.id == itemId }) return
             val prefs = PreferenceRepository(context)
             val completed = prefs.getDailyChecklistCompletedIds()
-            prefs.setChecklistItemWithActivity(todayKey(), itemId, itemId !in completed)
+            val checked = if (personal != null) !personal.completed() else itemId !in completed
+            if (personal != null) tasks.save(personal.copy(completedPeriod = if (checked) personal.period() else ""))
+            prefs.setChecklistItemWithActivity(todayKey(), itemId, checked)
             updateAll(context)
         } else if (intent.action == ACTION_REFRESH_WIDGET || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             updateAll(context)
@@ -33,9 +37,12 @@ class ChecklistWidgetProvider : AppWidgetProvider() {
     }
 
     private fun buildViews(context: Context, widgetId: Int): RemoteViews {
-        val completed = PreferenceRepository(context).getDailyChecklistCompletedIds()
-        val total = DailyChecklistData.items.size
+        val personal = com.example.data.repository.ChecklistTaskRepository(context).all()
+        val completed = PreferenceRepository(context).getDailyChecklistCompletedIds().filter { id -> DailyChecklistData.items.any { it.id == id } }.toSet() +
+            personal.filter { it.completed() }.map { "personal_${it.id}" }
+        val total = DailyChecklistData.items.size + personal.size
         return RemoteViews(context.packageName, R.layout.widget_daily_checklist).apply {
+            applyWidgetDirection(context, R.id.widget_checklist_root)
             setTextViewText(R.id.widget_title, WidgetTypography.vazirmatn(context, "چک‌لیست امروز", bold = true))
             setTextViewText(R.id.widget_subtitle, WidgetTypography.vazirmatn(context, "قدم‌های کوچک، استمرار زیبا"))
             setTextViewText(

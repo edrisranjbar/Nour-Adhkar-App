@@ -2,22 +2,20 @@ package com.example.ui.screens
 
 import com.example.ui.language.text
 
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.unit.sp
-import com.example.R
-import com.example.quran.QuranPage
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
-import com.example.ui.theme.UthmanicHafs
+import android.graphics.Paint
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import com.example.ui.theme.DigitalKhattOldMadina
+import kotlin.math.abs
 
 internal enum class QuranReaderColor(val id: String) {
     Paper("paper"),
@@ -38,71 +36,85 @@ internal data class QuranPalette(
 )
 
 
-internal const val QURAN_VERSE_FONT_SP = 23f
-// ~1.78em: the KFGQPC font's own line box is 1.76em, so tall mark stacks still clear the next line.
-internal const val QURAN_VERSE_LINE_HEIGHT_SP = 41f
-internal const val SURAH_HEADER_HEIGHT_DP = 112f
-internal const val BISMILLAH_FONT_SP = 27f
-internal const val BISMILLAH_LINE_HEIGHT_SP = 40f
-internal const val BISMILLAH_BOTTOM_PADDING_DP = 14f
-
-internal fun quranVerseStyle(scale: Float, textAlign: TextAlign) = TextStyle(
-    fontFamily = UthmanicHafs,
-    fontSize = (QURAN_VERSE_FONT_SP * scale).sp,
+// DigitalKhatt's tallest marks span up to 2.22 em across the bundled rows.
+internal const val MADANI_TEXT_FRACTION = 0.975f
+internal const val QURAN_VERSE_FONT_SP = 20f
+internal const val QURAN_VERSE_LINE_HEIGHT_SP = 46f
+internal fun bismillahStyle(scale: Float, openingPage: Boolean) = TextStyle(
+    fontFamily = DigitalKhattOldMadina,
+    fontSize = (20 * scale).sp,
+    fontFeatureSettings = if (openingPage) "'bism' 1" else "'basm' 1",
     lineHeight = (QURAN_VERSE_LINE_HEIGHT_SP * scale).sp,
-    textAlign = textAlign
+    textAlign = TextAlign.Center,
+    textDirection = TextDirection.Rtl
 )
 
-internal fun bismillahStyle(scale: Float) = TextStyle(
-    fontFamily = UthmanicHafs,
-    fontSize = (BISMILLAH_FONT_SP * scale).sp,
-    lineHeight = (BISMILLAH_LINE_HEIGHT_SP * scale).sp,
-    textAlign = TextAlign.Center
-)
+// DigitalKhatt's justification and elongation alternates keep the line in a single shaped run.
+private val madaniWidthFeatures = listOf("'jalt' 1", "'kt01' 1", "'jalt' 1, 'kt01' 1")
 
-/**
- * Largest scale (up to the default size) at which every surah header, bismillah and verse block on
- * the page fits [maxHeightPx]. The text keeps the user's font scale, so large system fonts shrink
- * only as much as the page needs.
- */
-internal fun fitQuranPageScale(
-    textMeasurer: TextMeasurer,
-    density: Density,
-    maxWidthPx: Int,
-    maxHeightPx: Int,
-    sectionTexts: List<AnnotatedString>,
-    openingBismillahs: List<String?>,
-    textAlign: TextAlign
-): Float {
-    if (maxWidthPx <= 0 || maxHeightPx <= 0) return 1f
-    val widthConstraints = Constraints(maxWidth = maxWidthPx)
-    fun pageHeight(scale: Float): Float = with(density) {
-        sectionTexts.indices.sumOf { index ->
-            var height = 0f
-            openingBismillahs[index]?.let { bismillah ->
-                height += (SURAH_HEADER_HEIGHT_DP * scale).dp.toPx()
-                if (bismillah.isNotBlank()) {
-                    height += textMeasurer.measure(bismillah, bismillahStyle(scale), constraints = widthConstraints)
-                        .size.height
-                    height += (BISMILLAH_BOTTOM_PADDING_DP * scale).dp.toPx()
-                }
+internal data class MadaniLineFit(val style: TextStyle, val spaceScale: Float = 1f) {
+    // Stretch only spaces. Compose lays out, draws and hit-tests the same annotated text.
+    fun applySpacing(text: AnnotatedString): AnnotatedString {
+        if (spaceScale <= 1f) return text
+        val space = SpanStyle(textGeometricTransform = TextGeometricTransform(scaleX = spaceScale))
+        return buildAnnotatedString {
+            append(text)
+            text.forEachIndexed { index, char ->
+                if (char == ' ') addStyle(space, index, index + 1)
             }
-            height += textMeasurer.measure(
-                sectionTexts[index],
-                quranVerseStyle(scale, textAlign),
-                constraints = widthConstraints
-            ).size.height
-            height.toDouble()
-        }.toFloat()
+        }
     }
-    if (pageHeight(1f) <= maxHeightPx) return 1f
-    var low = 0.3f
-    var high = 1f
-    repeat(10) {
-        val mid = (low + high) / 2
-        if (pageHeight(mid) <= maxHeightPx) low = mid else high = mid
+}
+
+/** Measure RTL advances without constructing a Compose paragraph for every candidate. */
+internal fun fitMadaniLine(
+    paint: Paint,
+    text: String,
+    scale: Float,
+    widthPx: Int,
+    centered: Boolean
+): MadaniLineFit {
+    val base = TextStyle(
+        fontFamily = DigitalKhattOldMadina,
+        fontSize = (QURAN_VERSE_FONT_SP * scale).sp,
+        lineHeight = (QURAN_VERSE_LINE_HEIGHT_SP * scale).sp,
+        letterSpacing = 0.sp,
+        textAlign = TextAlign.Center,
+        textDirection = TextDirection.Rtl
+    )
+    if (widthPx <= 2 || scale <= 0f) return MadaniLineFit(base)
+    fun measure(features: String?): Float {
+        paint.fontFeatureSettings = features
+        return paint.getRunAdvance(text, 0, text.length, 0, text.length, true, text.length)
     }
-    return low
+
+    val target = widthPx * MADANI_TEXT_FRACTION
+    var best: String? = null
+    var naturalWidth = measure(null)
+    if (naturalWidth <= 0f) return MadaniLineFit(base)
+    if (!centered && naturalWidth < target * 0.94f) {
+        for (features in madaniWidthFeatures) {
+            val alternateWidth = measure(features)
+            if (abs(target - alternateWidth) < abs(target - naturalWidth)) {
+                best = features
+                naturalWidth = alternateWidth
+            }
+        }
+    }
+
+    val fit = target / naturalWidth
+    val widthScale = if (centered) 1f else fit.coerceIn(0.88f, 1.04f)
+    val fontScale = (fit / widthScale).coerceAtMost(1f)
+    val style = base.copy(
+        fontFeatureSettings = best,
+        fontSize = (QURAN_VERSE_FONT_SP * scale * fontScale).sp,
+        textGeometricTransform = TextGeometricTransform(scaleX = widthScale)
+    )
+    val slack = target - naturalWidth * widthScale
+    if (centered || slack < 1f) return MadaniLineFit(style)
+    paint.fontFeatureSettings = best
+    val spacesWidth = text.count { it == ' ' } * paint.measureText(" ") * widthScale
+    return MadaniLineFit(style, if (spacesWidth > 0f) 1f + slack / spacesWidth else 1f)
 }
 
 internal fun QuranReaderColor.palette(): QuranPalette = when (this) {
@@ -116,6 +128,6 @@ internal fun QuranReaderColor.palette(): QuranPalette = when (this) {
         page = Color(0xFFE6EFE6), text = Color(0xFF1F3126), accent = Color(0xFF3E7151), header = Color(0xFF526A58)
     )
     QuranReaderColor.Night -> QuranPalette(
-        page = Color(0xFF151E30), text = Color(0xFFF9F0E4), accent = Color(0xFFC9A65A), header = Color(0xFFD7B879)
+        page = Color.Black, text = Color(0xFFF4F4F2), accent = Color(0xFF18846B), header = Color(0xFF959C9B)
     )
 }

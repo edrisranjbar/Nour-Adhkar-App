@@ -82,11 +82,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.example.ui.language.LocalAppLanguage
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AdhkarData
@@ -144,7 +144,7 @@ fun DhikrCounterScreen(
         viewModel.leaveCategory(categoryId)
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides LocalAppLanguage.current.layoutDirection) {
         // Fallback UI if category is completely invalid or no content exists
         if (category == null || displayAdhkarList.isEmpty()) {
             DataMissingFallbackUI(
@@ -312,6 +312,7 @@ fun DhikrCounterScreen(
                                             try {
                                                 val audioHeaderOffset =
                                                     if (categoryId == "morning" || categoryId == "evening") 1 else 0
+                                                viewModel.vibrateForNextDhikr()
                                                 listState.animateScrollToItem(targetScrollIndex + audioHeaderOffset)
                                             } catch (_: Exception) {}
                                         }
@@ -559,9 +560,7 @@ fun DhikrItemCard(
                     if (item.currentCount > 0) {
                         IconButton(
                             onClick = onUndo,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                            modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.RotateLeft,

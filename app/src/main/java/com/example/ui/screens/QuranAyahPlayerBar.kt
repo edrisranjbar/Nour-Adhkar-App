@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.ui.text.style.TextOverflow
-import com.example.ui.util.toPersianDigits
 
 @Composable
 internal fun AyahPlayerBar(
@@ -62,7 +61,7 @@ internal fun AyahPlayerBar(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "${labels.surah} $surahName · " +
-                        if (track.bismillah) labels.bismillah else "${labels.verse} ${track.ayah.toPersianDigits()}",
+                        if (track.bismillah) labels.bismillah else "${labels.verse} ${labels.number(track.ayah)}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

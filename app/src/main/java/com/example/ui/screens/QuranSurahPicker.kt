@@ -48,7 +48,6 @@ import com.example.quran.QuranPage
 import com.example.quran.QuranSurah
 import androidx.compose.runtime.key
 import com.example.ui.theme.UthmanicHafs
-import com.example.ui.util.toPersianDigits
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -152,7 +151,7 @@ internal fun SurahPickerSheet(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
-                                            text = surah.number.toPersianDigits(),
+                                            text = labels.number(surah.number),
                                             style = MaterialTheme.typography.labelLarge,
                                             color = if (selected) MaterialTheme.colorScheme.onPrimary
                                             else MaterialTheme.colorScheme.onSurfaceVariant

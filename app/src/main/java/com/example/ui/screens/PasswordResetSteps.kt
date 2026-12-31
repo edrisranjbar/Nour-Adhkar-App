@@ -21,12 +21,12 @@ import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.example.ui.language.LocalizedIcon as Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
+import com.example.ui.language.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -98,7 +98,7 @@ internal fun ResetPasswordStep(auth: AuthController) {
             title = "تعیین رمز عبور تازه",
             subtitle = "کد ۵ رقمی ارسال‌شده به این ایمیل و رمز عبور تازه را وارد کنید:"
         )
-        Text(email, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        androidx.compose.material3.Text(email, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         CodeInput(auth.code, auth::onCodeChange, codeFocus, "کد بازیابی ۵ رقمی")
         OutlinedTextField(
             value = auth.newPassword,

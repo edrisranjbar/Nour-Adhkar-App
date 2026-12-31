@@ -16,7 +16,7 @@ class ProgressSnapshot(private val context: Context) {
     private fun allowed(key: String) = key in setOf(
         "activity_day_keys", "favorite_dhikr_keys", "custom_dhikr", "tasbih_counts_map",
         "quran_last_read_page", "quran_highlights", "quran_notes", "quran_khatm_goal", "quran_khatm_daily_logs"
-    ) || key.matches(Regex("daily_checklist_-?\\d+")) || key.endsWith("_completed_day")
+    ) || key.matches(Regex("daily_checklist_-?\\d+")) || key.endsWith("_completed_day") || key.matches(Regex("checklist_task_[a-f0-9-]{36}"))
 
     suspend fun read(): JSONObject {
         val result = JSONObject()

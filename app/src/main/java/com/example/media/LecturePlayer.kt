@@ -3,6 +3,7 @@ package com.example.media
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.MediaDataSource
 import android.media.PlaybackParams
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,13 +24,14 @@ data class LectureState(
     val error: String? = null
 )
 
-/** Downloads once and plays locally; separate from the adhkar and Quran players. */
+/** Plays from the growing download or a previously validated offline file. */
 object LecturePlayer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var downloadJob: Job? = null
     @Volatile private var generation = 0L
     private var loadedUrl: String? = null
     private var player: MediaPlayer? = null
+    private var source: GrowingLectureSource? = null
     private var prepared = false
     private val _state = MutableStateFlow(LectureState())
     val state: StateFlow<LectureState> = _state.asStateFlow()
@@ -51,7 +53,24 @@ object LecturePlayer {
         downloadJob = scope.launch {
             try {
                 val local = withContext(Dispatchers.IO) {
-                    LectureAudioStore(app).getOrDownload(lectureId, url) { percent ->
+                    LectureAudioStore(app).getOrDownload(lectureId, url, onBuffered = { reader ->
+                        // Keep the writer running even if the decoder immediately asks for more.
+                        scope.launch {
+                            if (request != generation || player != null || _state.value.error != null) {
+                                reader.close()
+                            } else {
+                                source = reader
+                                prepare {
+                                    setDataSource(object : MediaDataSource() {
+                                        override fun getSize() = reader.getSize()
+                                        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int) =
+                                            reader.readAt(position, buffer, offset, size)
+                                        override fun close() = reader.close()
+                                    })
+                                }
+                            }
+                        }
+                    }) { percent ->
                         _state.update { current ->
                             if (request == generation) current.copy(isDownloading = true, downloadPercent = percent)
                             else current
@@ -61,17 +80,24 @@ object LecturePlayer {
                 ensureActive()
                 if (request == generation) {
                     _state.value = _state.value.copy(isDownloading = false, isAvailableOffline = true)
-                    playLocal(local.absolutePath)
+                    if (player == null) prepare { setDataSource(local.absolutePath) }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
-                if (request == generation) _state.value = LectureState(lectureId = lectureId, speed = _state.value.speed,
-                    error = if (error is AudioStorageFullException) "فضای کافی برای دانلود وجود ندارد. کمی فضا آزاد کنید و دوباره تلاش کنید." else NET_ERROR)
+                if (request == generation) fail(error)
             }
         }
     }
 
-    private fun playLocal(path: String) {
+    private fun fail(error: Exception? = null) {
+        generation++
+        downloadJob?.cancel()
+        release()
+        _state.value = LectureState(lectureId = _state.value.lectureId, speed = _state.value.speed,
+            error = if (error is AudioStorageFullException) "فضای کافی برای دانلود وجود ندارد. کمی فضا آزاد کنید و دوباره تلاش کنید." else NET_ERROR)
+    }
+
+    private fun prepare(configure: MediaPlayer.() -> Unit) {
         val mp = MediaPlayer()
         player = mp
         try {
@@ -81,7 +107,7 @@ object LecturePlayer {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
-            mp.setDataSource(path)
+            mp.configure()
             mp.setOnPreparedListener {
                 if (player === it) {
                     prepared = true
@@ -95,15 +121,13 @@ object LecturePlayer {
             }
             mp.setOnErrorListener { it, _, _ ->
                 if (player === it) {
-                    release()
-                    _state.value = _state.value.copy(isLoading = false, isPlaying = false, error = NET_ERROR)
+                    fail()
                 }
                 true
             }
             mp.prepareAsync()
         } catch (e: Exception) {
-            release()
-            _state.value = _state.value.copy(isLoading = false, isPlaying = false, error = NET_ERROR)
+            fail()
         }
     }
 
@@ -118,14 +142,15 @@ object LecturePlayer {
     private fun resume() {
         val mp = player ?: return
         if (!prepared) return
-        if (mp.currentPosition >= mp.duration - 300) mp.seekTo(0)
+        if (mp.duration > 0 && mp.currentPosition >= mp.duration - 300) mp.seekTo(0)
         mp.start(); _state.value = _state.value.copy(isPlaying = true)
     }
 
     fun seekTo(ms: Int) {
         val mp = player ?: return
         if (!prepared) return
-        mp.seekTo(ms.coerceIn(0, mp.duration)); _state.value = _state.value.copy(positionMs = ms)
+        val target = ms.coerceIn(0, mp.duration.takeIf { it > 0 } ?: Int.MAX_VALUE)
+        mp.seekTo(target); _state.value = _state.value.copy(positionMs = target)
     }
 
     fun skip(deltaMs: Int) {
@@ -163,7 +188,10 @@ object LecturePlayer {
 
     private fun release() {
         prepared = false
-        player?.let { runCatching { it.stop() }; it.release() }
+        val previous = player
         player = null
+        source?.close()
+        source = null
+        previous?.release()
     }
 }

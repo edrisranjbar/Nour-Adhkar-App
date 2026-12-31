@@ -403,7 +403,11 @@ private fun DayCell(
             )
             .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) {
-                contentDescription = if (language == com.example.ui.language.AppLanguage.ARABIC) arabicDigits(description) else description.toPersianDigits()
+                contentDescription = when (language) {
+                    com.example.ui.language.AppLanguage.ENGLISH -> language.text(description).replace("،", ",")
+                    com.example.ui.language.AppLanguage.ARABIC -> arabicDigits(description)
+                    else -> description.toPersianDigits()
+                }
                 role = Role.Button
                 selected = isSelected
             }

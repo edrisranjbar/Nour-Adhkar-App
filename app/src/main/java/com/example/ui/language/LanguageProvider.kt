@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import java.util.Locale
 
 @Composable
@@ -25,5 +24,5 @@ fun LanguageProvider(language: AppLanguage, content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalAppLanguage provides language, LocalContext provides localized,
         LocalConfiguration provides localized.resources.configuration,
-        LocalLayoutDirection provides LayoutDirection.Rtl, content = content)
+        LocalLayoutDirection provides language.layoutDirection, content = content)
 }

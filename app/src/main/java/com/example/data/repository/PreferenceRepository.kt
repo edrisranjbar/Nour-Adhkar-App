@@ -97,8 +97,24 @@ class PreferenceRepository(context: Context) {
     }
 
     fun getAdhanSound(): com.example.prayer.AdhanSound {
-        val saved = com.example.prayer.AdhanSound(prefs.getString("adhan_sound_id", "").orEmpty())
+        // A missing choice uses the short call. An explicitly saved empty ID stays silent.
+        val saved = com.example.prayer.AdhanSound(prefs.getString("adhan_sound_id", com.example.prayer.DEFAULT_ADHAN_SOUND_ID).orEmpty())
         return saved.takeIf { it.isSelected } ?: com.example.prayer.AdhanSound()
+    }
+
+    fun isPrayerCountdownEnabled(): Boolean = prefs.getBoolean("prayer_countdown_enabled", true)
+
+    fun setPrayerCountdownEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("prayer_countdown_enabled", enabled).apply()
+    }
+
+    /** Keep settings in sync even when the user dismisses the notification over the open app. */
+    fun observePrayerCountdownEnabled(onChange: (Boolean) -> Unit): () -> Unit {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "prayer_countdown_enabled") onChange(isPrayerCountdownEnabled())
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
     /** Adhan loudness as a share of the phone's alarm volume, 0.1 to 1 (default: full). */
@@ -290,6 +306,17 @@ class PreferenceRepository(context: Context) {
 
     fun getActivityDayKeys(): Set<Long> =
         prefs.getStringSet("activity_day_keys", emptySet()).orEmpty().mapNotNull(String::toLongOrNull).toSet()
+
+    // Separate from the worship streak, which includes non-dhikr activities.
+    fun lastDhikrDay(): Long = prefs.getLong("last_dhikr_day", 0L)
+
+    fun markDhikrToday(): Long {
+        val today = currentDayKey()
+        if (lastDhikrDay() != today) prefs.edit().putLong("last_dhikr_day", today).apply()
+        return today
+    }
+
+    fun clearDhikrDay() = prefs.edit().remove("last_dhikr_day").apply()
 
     fun markActivityToday(): Set<Long> {
         val today = currentDayKey()

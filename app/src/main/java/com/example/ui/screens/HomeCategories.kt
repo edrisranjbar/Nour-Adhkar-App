@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,7 +43,6 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import com.example.ui.language.LocalizedIcon as Icon
@@ -58,24 +55,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.AdhkarData
 import com.example.data.model.Category
-import com.example.data.model.DhikrItem
-import com.example.ui.theme.AmiriQuran
 import com.example.ui.theme.NightBlue
 import com.example.ui.theme.SandDark
 import com.example.ui.theme.SoftBorder
 import com.example.ui.theme.SunGold
-import com.example.ui.theme.TextArabic
-import com.example.ui.theme.TextPersian
 import com.example.ui.util.toPersianDigits
 import com.example.ui.viewmodel.AdhkarViewModel
 
@@ -252,124 +243,6 @@ fun CategoryTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-        }
-    }
-}
-
-@Composable
-fun SearchResultsView(
-    results: List<Pair<String, DhikrItem>>,
-    fontScale: Float,
-    bottomPadding: androidx.compose.ui.unit.Dp,
-    searchHeader: @Composable () -> Unit,
-    onResultClick: (String) -> Unit
-) {
-    if (results.isEmpty()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = bottomPadding)
-        ) {
-            item { searchHeader() }
-            item {
-              Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-              ) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.SearchOff,
-                    contentDescription = null,
-                    tint = SunGold,
-                    modifier = Modifier.size(36.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "ذکری با این مشخصات یافت نشد.",
-                fontSize = (15 * fontScale).sp,
-                color = SandDark.copy(alpha = 0.6f),
-                textAlign = TextAlign.Center
-            )
-              }
-            }
-        }
-    } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = bottomPadding)
-        ) {
-            item { searchHeader() }
-            items(results) { (catTitle, dhikr) ->
-                // Every collection opens itself, not only the few that used to be listed here.
-                val catId = AdhkarData.categories.firstOrNull { it.title == catTitle }?.id
-                    ?: if (catTitle == "دعای خواب") "sleep" else "morning"
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onResultClick(catId) },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(1.dp, SoftBorder),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .background(
-                                        color = MaterialTheme.colorScheme.secondaryContainer,
-                                        shape = RoundedCornerShape(8.dp)
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = catTitle,
-                                    fontSize = 11.sp,
-                                    color = SunGold,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = dhikr.arabicText,
-                            fontFamily = AmiriQuran,
-                            fontSize = (18 * fontScale).sp,
-                            lineHeight = (28 * fontScale).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextArabic,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        if (com.example.ui.language.LocalAppLanguage.current.showPersianTranslation) {
-                        Text(
-                            text = dhikr.persianTranslation,
-                            fontSize = (12 * fontScale).sp,
-                            lineHeight = 18.sp,
-                            color = TextPersian,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        }
-                    }
-                }
-            }
         }
     }
 }

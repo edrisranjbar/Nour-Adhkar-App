@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -61,11 +64,12 @@ fun AppDrawerContent(
         )
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             val drawerItems = listOf(
                 Triple("adhkar", "اذکار و ادعیه", Icons.Default.Article),
+                Triple("favorites", "علاقه‌مندی‌ها", Icons.Default.FavoriteBorder),
                 Triple("calendar", "تقویم", Icons.Default.CalendarMonth),
                 Triple("quran_audio", "قرآن صوتی", Icons.Default.Headphones),
                 Triple("qibla", "قبله‌نما", Icons.Default.Explore),

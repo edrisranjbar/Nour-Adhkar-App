@@ -19,3 +19,7 @@ The following files are bundled unchanged from the [Kiwifu Adhan MP3 collection]
    - SHA-1: `3e5c6cd42cd635343f1ed0fc2182f87dfa9c2e32`
 
 The three additional recordings were retrieved unchanged from source revision `b9180a2bb769f74cff8e378ef2cc7aaf8db5cd5b` on 2026-10-04. Existing recording IDs and audio bytes remain unchanged; all six choices use bundled offline audio for preview and scheduled playback.
+
+## Short call excerpt
+
+`adhan_hayya_salah.mp3` is a derived 13.7-second MP3 excerpt of `adhan_makkah.mp3`, from 135.75 to 149.45 seconds, containing the second «حَيَّ عَلَى الصَّلَاةِ». The source attribution is Ali Ibn Ahmad Mulla, Al-Haram Al-Makki. Its stable ID is `adhan_hayya_salah`; this is the default recording when no sound preference has been saved. Original full recordings above remain unchanged.

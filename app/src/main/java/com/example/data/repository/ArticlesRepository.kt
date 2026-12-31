@@ -1,8 +1,11 @@
 package com.example.data.repository
 
 import android.content.Context
+import com.example.ui.language.AppLanguage
 import androidx.core.text.HtmlCompat
 import com.example.data.model.ArticleItem
+import com.example.data.model.ArticleBlock
+import com.example.data.model.ArticleStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -28,14 +31,23 @@ object ArticlesRepository {
     /** A list checked this recently is shown as is, without contacting the server again. */
     private const val FRESH_MILLIS = 10 * 60_000L
 
-    @Volatile private var memory: List<ArticleItem>? = null
+    // The original feed and its on-disk cache stay unchanged for existing readers.
+    private val original = kotlinx.coroutines.flow.MutableStateFlow<List<ArticleItem>>(emptyList())
+    private val english = kotlinx.coroutines.flow.MutableStateFlow<List<ArticleItem>>(emptyList())
+    private fun memory(locale: String) = if (locale == "en") english else original
+    fun articles(language: AppLanguage): kotlinx.coroutines.flow.StateFlow<List<ArticleItem>> = memory(language.code)
+
+    private fun feed(context: Context) =
+        if (PreferenceRepository(context).getAppLanguage() == AppLanguage.ENGLISH) "en" else "fa"
 
     /** Cached articles (memory first, then disk), or empty before the first successful load. */
-    fun cached(context: Context): List<ArticleItem> {
-        memory?.let { return it }
-        val prefs = prefs(context)
+    fun cached(context: Context): List<ArticleItem> = cached(context, feed(context))
+
+    private fun cached(context: Context, locale: String): List<ArticleItem> {
+        memory(locale).value.takeIf { it.isNotEmpty() }?.let { return it }
+        val prefs = prefs(context, locale)
         val json = prefs.getString(KEY_CACHE, null) ?: prefs.getString(KEY_LEGACY_CACHE, null)
-        return (json?.let { runCatching { parse(JSONArray(it)) }.getOrNull() }.orEmpty()).also { if (it.isNotEmpty()) memory = it }
+        return (json?.let { runCatching { parse(JSONArray(it)) }.getOrNull() }.orEmpty()).also { if (it.isNotEmpty()) memory(locale).value = it }
     }
 
     /** Warms the cache in the background at app start; failures are ignored (the screen retries). */
@@ -48,12 +60,15 @@ object ArticlesRepository {
      * [FRESH_MILLIS] unless [force]. Throws [ArticlesException] with a friendly message.
      */
     suspend fun refresh(context: Context, force: Boolean = false): List<ArticleItem> = withContext(Dispatchers.IO) {
-        val prefs = prefs(context)
-        val current = cached(context)
+        val locale = feed(context)
+        val prefs = prefs(context, locale)
+        val current = cached(context, locale)
         val checkedAt = prefs.getLong(KEY_CHECKED_AT, 0L)
         if (!force && current.isNotEmpty() && System.currentTimeMillis() - checkedAt < FRESH_MILLIS) return@withContext current
 
-        val connection = (URL(URL_ARTICLES).openConnection() as HttpURLConnection).apply {
+        val url = if (locale == "en") "$URL_ARTICLES?locale=en" else URL_ARTICLES
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            useCaches = false
             connectTimeout = 15000
             readTimeout = 20000
             setRequestProperty("Accept", "application/json")
@@ -73,13 +88,17 @@ object ArticlesRepository {
                 throw ArticlesException("پاسخ سرور قابل خواندن نبود. لطفاً بعداً دوباره تلاش کنید.")
             }
             val parsed = parse(data)
+            if (parsed.any { it.id.isBlank() || it.title.isBlank() } ||
+                parsed.distinctBy { it.id }.size != parsed.size) {
+                throw ArticlesException("پاسخ سرور قابل خواندن نبود.")
+            }
             prefs.edit()
                 .putString(KEY_CACHE, data.toString())
                 .putString(KEY_ETAG, connection.getHeaderField("ETag"))
                 .putLong(KEY_CHECKED_AT, System.currentTimeMillis())
                 .remove(KEY_LEGACY_CACHE)
                 .apply()
-            memory = parsed
+            memory(locale).value = parsed
             parsed
         } catch (e: IOException) {
             throw ArticlesException("اتصال به اینترنت برقرار نشد. لطفاً اتصال را بررسی کنید.")
@@ -91,13 +110,26 @@ object ArticlesRepository {
     /** Reads both the app-articles shape and the older /api/posts cache. */
     private fun parse(data: JSONArray): List<ArticleItem> = (0 until data.length()).map { i ->
         val post = data.getJSONObject(i)
-        val content = post.optString("content").asPlainText()
+        val blocks = post.optJSONArray("blocks")?.let { array ->
+            runCatching {
+                List(array.length()) { index ->
+                    val block = array.getJSONObject(index)
+                    val style = ArticleStyle.valueOf(block.getString("type").uppercase())
+                    val text = block.getString("text")
+                    require(text.isNotBlank())
+                    ArticleBlock(style, text)
+                }
+            }.getOrNull()
+        }.orEmpty()
+        val content = if (blocks.isEmpty()) post.optString("content").asPlainText() else post.getString("content")
         ArticleItem(
             id = post.optString("slug").takeIf { it.isNotBlank() && it != "null" } ?: post.optString("id"),
             title = post.optString("title").asPlainText(),
             summary = post.optString("excerpt").takeIf { it.isNotBlank() && it != "null" }?.asPlainText()
                 ?: content.take(140),
             content = content,
+            blocks = blocks,
+            coverUrl = post.optString("coverUrl").takeIf { it.startsWith("https://") },
             readTime = readTime(content),
             author = post.optJSONObject("user")?.optString("name")?.takeIf { it.isNotBlank() } ?: "اذکار نور"
         )
@@ -114,8 +146,8 @@ object ArticlesRepository {
         return "$minutes دقیقه مطالعه"
     }
 
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context, locale: String) =
+        context.applicationContext.getSharedPreferences(if (locale == "fa") PREFS else "${PREFS}_$locale", Context.MODE_PRIVATE)
 }
 
 class ArticlesException(message: String) : Exception(message)

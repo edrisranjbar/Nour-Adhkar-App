@@ -63,7 +63,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalConfiguration
 import com.example.quran.QuranVerse
-import com.example.ui.util.toPersianDigits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -114,7 +113,7 @@ internal fun VerseActionsSheet(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = verse.verseNumber.toPersianDigits(),
+                            text = labels.number(verse.verseNumber),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -128,7 +127,7 @@ internal fun VerseActionsSheet(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "${labels.verse} ${verse.verseNumber.toPersianDigits()}",
+                        text = "${labels.verse} ${labels.number(verse.verseNumber)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

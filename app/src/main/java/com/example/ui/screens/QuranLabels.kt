@@ -17,6 +17,8 @@ internal class QuranLabels(private val language: AppLanguage) {
     /** Arabic wording is written here; other languages localize the Persian source (Dari, Urdu). */
     private fun pick(arabicText: String, persian: String) = if (arabic) arabicText else language.text(persian)
 
+    fun number(value: Int) = language.text(value.toPersianDigits())
+
     val search get() = pick("البحث في القرآن", "جست‌وجو در قرآن")
     val readerTitle get() = pick("القرآن الكريم", "قرآن کریم")
     val backToHome get() = pick("العودة إلى الرئيسية", "بازگشت به خانه")
@@ -80,7 +82,7 @@ internal class QuranLabels(private val language: AppLanguage) {
     val cancel get() = pick("إلغاء", "لغو")
 
     fun noteFor(verse: QuranVerse): String =
-        "${surah} ${verse.surahName} · ${verse.verseNumber.toPersianDigits()}"
+        "${surah} ${verse.surahName} · ${language.text(verse.verseNumber.toPersianDigits())}"
 
     fun surahMeta(surah: QuranSurah): String = pick(
         "الصفحة ${surah.firstPage.toPersianDigits()} · ${surah.verseCount.toPersianDigits()} آية",

@@ -295,7 +295,7 @@ fun QuranAudioScreen(viewModel: AdhkarViewModel, innerPadding: PaddingValues) {
                 ) {
                     when (picker) {
                         "reciter" -> {
-                            val matches = QuranReciters.filter { audioSearch(it.faName + " " + it.arName).contains(audioSearch(query)) }
+                            val matches = QuranReciters.filter { audioSearch(it.displayName(language) + " " + it.faName + " " + it.arName).contains(audioSearch(query)) }
                             if (matches.isEmpty()) item { EmptyResult(language.text("نتیجه‌ای پیدا نشد")) }
                             items(matches, key = { it.id }) { voice ->
                                 val count = savedPerReciter[voice.id] ?: 0
@@ -349,7 +349,7 @@ fun QuranAudioScreen(viewModel: AdhkarViewModel, innerPadding: PaddingValues) {
 
 private enum class AudioStatus { PLAYING, LOADING, READY }
 
-private fun QuranReciter.displayName(language: AppLanguage) = if (language == AppLanguage.ARABIC) arName else faName
+private fun QuranReciter.displayName(language: AppLanguage) = if (language == AppLanguage.ARABIC) arName else language.text(faName)
 
 /** «سورهٔ بقره» in Persian and Dari, «سورة البقرة» in Arabic; the number only until the catalog loads. */
 private fun surahLabel(surah: QuranSurah?, number: Int, language: AppLanguage): String = when {

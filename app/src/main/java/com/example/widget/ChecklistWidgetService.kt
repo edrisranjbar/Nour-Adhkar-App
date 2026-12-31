@@ -26,7 +26,8 @@ private class ChecklistWidgetFactory(private val context: Context) : RemoteViews
         val item = items.getOrNull(position) ?: return null
         val completed = item.id in completedIds
         return RemoteViews(context.packageName, R.layout.widget_checklist_item).apply {
-            setTextViewText(R.id.widget_item_title, WidgetTypography.vazirmatn(context, item.title))
+            applyWidgetDirection(context, R.id.widget_item_root)
+            setTextViewText(R.id.widget_item_title, if (item.id.startsWith("personal_")) item.title else WidgetTypography.vazirmatn(context, item.title))
             setImageViewResource(
                 R.id.widget_item_status,
                 if (completed) R.drawable.ic_widget_checked else R.drawable.ic_widget_unchecked
@@ -49,7 +50,9 @@ private class ChecklistWidgetFactory(private val context: Context) : RemoteViews
     override fun hasStableIds(): Boolean = true
 
     private fun reload() {
-        completedIds = PreferenceRepository(context).getDailyChecklistCompletedIds()
-        items = DailyChecklistData.items.sortedBy { it.id in completedIds }
+        val personal = com.example.data.repository.ChecklistTaskRepository(context).all()
+        completedIds = PreferenceRepository(context).getDailyChecklistCompletedIds().filterNot { it.startsWith("personal_") }.toSet() +
+            personal.filter { it.completed() }.map { "personal_${it.id}" }
+        items = (DailyChecklistData.items + personal.map { DailyChecklistEntry("personal_${it.id}", it.title) }).sortedBy { it.id in completedIds }
     }
 }

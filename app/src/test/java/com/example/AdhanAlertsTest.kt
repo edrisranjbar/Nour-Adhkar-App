@@ -21,6 +21,7 @@ class AdhanAlertsTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.getSharedPreferences("nour_adhkar_prefs", 0).edit().clear().commit()
         val prefs = PreferenceRepository(context)
+        prefs.setPrayerCountdownEnabled(false) // Count only playback alarms in this test.
         prefs.setPrayerSettings(PrayerSettings("مکه", 21.4225, 39.8262, "Asia/Riyadh"))
         prefs.setAdhanSound(AdhanSound("adhan_one"))
         val alarms = org.robolectric.Shadows.shadowOf(context.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager)

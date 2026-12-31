@@ -125,7 +125,7 @@ class QuranPlaybackService : Service() {
             return NowPlaying(
                 verseMode = true,
                 title = "$surahName · $verse",
-                reciter = voice?.let { if (language == AppLanguage.ARABIC) it.arName else it.faName }.orEmpty(),
+                reciter = voice?.let { if (language == AppLanguage.ARABIC) it.arName else language.text(it.faName) }.orEmpty(),
                 isPlaying = ayah.isPlaying,
                 isLoading = ayah.isLoading,
                 page = pageByVerse["${track.surah}:${track.ayah}"]
@@ -142,7 +142,7 @@ class QuranPlaybackService : Service() {
         return NowPlaying(
             verseMode = false,
             title = surahNames[number]?.let { "${language.text("سورهٔ $number")} · $it" } ?: language.text("سورهٔ $number"),
-            reciter = status ?: voice?.let { if (language == AppLanguage.ARABIC) it.arName else it.faName }.orEmpty(),
+            reciter = status ?: voice?.let { if (language == AppLanguage.ARABIC) it.arName else language.text(it.faName) }.orEmpty(),
             isPlaying = surah.isPlaying,
             isLoading = surah.isLoading,
             page = null

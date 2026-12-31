@@ -299,7 +299,7 @@ fun ActivePlaceChip(name: String, accent: androidx.compose.ui.graphics.Color, on
         Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
-            Text(name, style = MaterialTheme.typography.labelLarge, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(name, style = MaterialTheme.typography.labelMedium, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false))
             Text(" ▾", style = MaterialTheme.typography.labelMedium, color = accent)
         }

@@ -24,7 +24,9 @@ data class ArticleItem(
     val summary: String,
     val content: String,
     val readTime: String,
-    val author: String
+    val author: String,
+    val coverUrl: String? = null,
+    val blocks: List<ArticleBlock> = emptyList()
 )
 
 data class AyahOfTheDay(

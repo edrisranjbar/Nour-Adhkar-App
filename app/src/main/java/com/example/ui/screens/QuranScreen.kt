@@ -2,9 +2,18 @@ package com.example.ui.screens
 
 import com.example.ui.language.text
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.zIndex
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -53,7 +62,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
@@ -86,6 +99,7 @@ import com.example.quran.QuranKhatmPlan
 import com.example.ui.language.LocalAppLanguage
 import com.example.ui.theme.UthmanicHafs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -94,10 +108,17 @@ fun QuranScreen(
     innerPadding: PaddingValues,
     onNavigateHome: () -> Unit,
     onOpenAudio: () -> Unit = {},
+    onFocusModeChanged: (Boolean) -> Unit = {},
     requestedPage: Int? = null,
     onRequestedPageConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    var focusMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(focusMode) { onFocusModeChanged(focusMode) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onFocusModeChanged(false) }
+    }
+    androidx.activity.compose.BackHandler(enabled = focusMode) { focusMode = false }
     val uriHandler = LocalUriHandler.current
     val language = LocalAppLanguage.current
     val prefs = remember(context) { PreferenceRepository(context) }
@@ -198,16 +219,9 @@ fun QuranScreen(
         initialPage = prefs.getQuranLastReadPage() - 1,
         pageCount = { QuranRepository.PAGE_COUNT }
     )
-    val palette = readerColor.palette()
-    val labels = QuranLabels(language)
-    val khatmLabels = QuranKhatmLabels(language)
-    val pageFirstSurahNumber = loadedCorpus.pages
-        .getOrNull(pagerState.currentPage)
-        ?.verses
-        ?.firstOrNull()
-        ?.surahNumber
-        ?: 1
-    val currentSurahNumber = activeSurahNumber ?: pageFirstSurahNumber
+    val palette = remember(readerColor) { readerColor.palette() }
+    val labels = remember(language) { QuranLabels(language) }
+    val khatmLabels = remember(language) { QuranKhatmLabels(language) }
     val khatmPlan = khatmGoal?.let { QuranKhatmPlanner.plan(it) }
     val verseCounts = remember(loadedCorpus) { loadedCorpus.surahs.sortedBy { it.number }.map { it.verseCount } }
     val pageByVerse = remember(loadedCorpus) { loadedCorpus.verses.associate { it.id to it.pageNumber } }
@@ -232,7 +246,7 @@ fun QuranScreen(
     }
 
     LaunchedEffect(pagerState, loadedCorpus) {
-        snapshotFlow { pagerState.currentPage }
+        snapshotFlow { pagerState.settledPage }
             .collect { page ->
                 if (searchFocusedVerse?.pageNumber?.let { it != page + 1 } == true) {
                     searchFocusedVerse = null
@@ -246,178 +260,215 @@ fun QuranScreen(
             }
     }
 
-    Column(
+    val toolbarColor = Color(0xFF10251E)
+    val statusColor = if (focusMode) palette.page else toolbarColor
+    DisposableEffect(context, statusColor, palette.page) {
+        val window = (context as? android.app.Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val oldStatus = controller?.isAppearanceLightStatusBars
+        val oldNavigation = controller?.isAppearanceLightNavigationBars
+        controller?.isAppearanceLightStatusBars = statusColor.luminance() > 0.5f
+        controller?.isAppearanceLightNavigationBars = palette.page.luminance() > 0.5f
+        onDispose {
+            if (oldStatus != null) controller?.isAppearanceLightStatusBars = oldStatus
+            if (oldNavigation != null) controller?.isAppearanceLightNavigationBars = oldNavigation
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(top = innerPadding.calculateTopPadding())
+            .background(statusColor)
+            .statusBarsPadding()
+            .background(palette.page)
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(58.dp),
-            color = Color(0xFF4D3524),
-            tonalElevation = 0.dp
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onNavigateHome) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = labels.backToHome,
-                            tint = Color(0xFFF5EDE2)
-                        )
-                    }
-                    QuranReaderAppBarTitle(
-                        title = labels.readerTitle,
-                        khatmGoal = khatmGoal,
-                        khatmPlan = khatmPlan,
-                        khatmLabels = khatmLabels,
-                        onKhatmClick = { khatmDetailsOpen = true },
-                        modifier = Modifier.weight(1f)
-                    )
-                    Box {
-                        IconButton(onClick = { reciterMenuOpen = true }) {
+        // Slide over the page header without taking a second row from the verses.
+        QuranFocusBar(hidden = focusMode, fromTop = true, modifier = Modifier.zIndex(1f)) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(QuranHeaderHeight),
+                color = toolbarColor,
+                tonalElevation = 0.dp
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onNavigateHome) {
                             Icon(
-                                Icons.Default.RecordVoiceOver,
-                                contentDescription = if (language == AppLanguage.ARABIC) "اختيار القارئ" else language.text("انتخاب قاری"),
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = labels.backToHome,
                                 tint = Color(0xFFF5EDE2)
                             )
                         }
-                        DropdownMenu(expanded = reciterMenuOpen, onDismissRequest = { reciterMenuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(language.text("قرآن صوتی")) },
-                                onClick = { reciterMenuOpen = false; onOpenAudio() }
-                            )
-                            HorizontalDivider()
-                            Text(
-                                text = labels.verseByVerseReciters,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            QuranAyahReciters.forEach { item ->
-                                val selected = item.id == ayahReciter.id
+                        QuranReaderAppBarTitle(
+                            title = labels.readerTitle,
+                            khatmGoal = khatmGoal,
+                            khatmPlan = khatmPlan,
+                            khatmLabels = khatmLabels,
+                            onKhatmClick = { khatmDetailsOpen = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box {
+                            IconButton(onClick = { reciterMenuOpen = true }) {
+                                Icon(
+                                    Icons.Default.RecordVoiceOver,
+                                    contentDescription = if (language == AppLanguage.ARABIC) "اختيار القارئ" else language.text("انتخاب قاری"),
+                                    tint = Color(0xFFF5EDE2)
+                                )
+                            }
+                            DropdownMenu(expanded = reciterMenuOpen, onDismissRequest = { reciterMenuOpen = false }) {
                                 DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (language == AppLanguage.ARABIC) item.arName else item.faName,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    },
-                                    leadingIcon = if (selected) {
-                                        { Icon(Icons.Default.Check, contentDescription = null) }
-                                    } else null,
+                                    text = { Text(language.text("قرآن صوتی")) },
+                                    onClick = { reciterMenuOpen = false; onOpenAudio() }
+                                )
+                                HorizontalDivider()
+                                Text(
+                                    text = labels.verseByVerseReciters,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                QuranAyahReciters.forEach { item ->
+                                    val selected = item.id == ayahReciter.id
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                if (language == AppLanguage.ARABIC) item.arName else language.text(item.faName),
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        leadingIcon = if (selected) {
+                                            { Icon(Icons.Default.Check, contentDescription = null) }
+                                        } else null,
+                                        onClick = {
+                                            reciterMenuOpen = false
+                                            ayahReciter = item
+                                            audioPrefs.edit().putString("ayah_reciter", item.id).apply()
+                                            // Continue the current verse in the new voice.
+                                            QuranAyahPlayer.changeReciter(context, item)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        IconButton(onClick = {
+                            if (ayahState.active) QuranAyahPlayer.stop()
+                            else loadedCorpus.pages[pagerState.currentPage].verses.firstOrNull()?.let(playFrom)
+                        }) {
+                            Icon(
+                                if (ayahState.active) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                contentDescription = if (ayahState.active) labels.stopRecitation else labels.playPage,
+                                tint = Color(0xFFF5EDE2)
+                            )
+                        }
+                        IconButton(onClick = { searchOpen = true }) {
+                            Icon(Icons.Default.Search, contentDescription = labels.search, tint = Color(0xFFF5EDE2))
+                        }
+                    Box {
+                        IconButton(onClick = { moreMenuOpen = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = labels.more, tint = Color(0xFFF5EDE2))
+                        }
+                        DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(labels.goToSurah) },
+                                onClick = {
+                                    moreMenuOpen = false
+                                    goToSurahSheetOpen = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(labels.goToPage) },
+                                onClick = {
+                                    pageInput = (pagerState.currentPage + 1).toString()
+                                    moreMenuOpen = false
+                                    goToPageDialogOpen = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(khatmLabels.menuTitle) },
+                                onClick = {
+                                    moreMenuOpen = false
+                                    if (khatmGoal == null) khatmSetupOpen = true else khatmDetailsOpen = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(labels.pageColor) },
+                                onClick = {
+                                    moreMenuOpen = false
+                                    colorDialogOpen = true
+                                }
+                            )
+                            if (translationOptions.size > 1) {
+                                DropdownMenuItem(
+                                    text = { Text(labels.translationPicker) },
                                     onClick = {
-                                        reciterMenuOpen = false
-                                        ayahReciter = item
-                                        audioPrefs.edit().putString("ayah_reciter", item.id).apply()
-                                        // Continue the current verse in the new voice.
-                                        QuranAyahPlayer.changeReciter(context, item)
+                                        moreMenuOpen = false
+                                        translationDialogOpen = true
                                     }
                                 )
                             }
                         }
                     }
-                    IconButton(onClick = {
-                        if (ayahState.active) QuranAyahPlayer.stop()
-                        else loadedCorpus.pages[pagerState.currentPage].verses.firstOrNull()?.let(playFrom)
-                    }) {
-                        Icon(
-                            if (ayahState.active) Icons.Default.Stop else Icons.Default.PlayArrow,
-                            contentDescription = if (ayahState.active) labels.stopRecitation else labels.playPage,
-                            tint = Color(0xFFF5EDE2)
+                    }
+                    // Khatm progress lives inside the app bar so the reader page keeps the full height.
+                    val barPlan = khatmPlan
+                    if (khatmGoal != null && barPlan != null) {
+                        LinearProgressIndicator(
+                            progress = { barPlan.progress },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(2.dp),
+                            color = Color(0xFFE9C46A),
+                            trackColor = Color(0x33F5EDE2),
+                            gapSize = 0.dp,
+                            drawStopIndicator = {}
                         )
                     }
-                    IconButton(onClick = { searchOpen = true }) {
-                        Icon(Icons.Default.Search, contentDescription = labels.search, tint = Color(0xFFF5EDE2))
-                    }
-                Box {
-                    IconButton(onClick = { moreMenuOpen = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = labels.more, tint = Color(0xFFF5EDE2))
-                    }
-                    DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(labels.goToSurah) },
-                            onClick = {
-                                moreMenuOpen = false
-                                goToSurahSheetOpen = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(labels.goToPage) },
-                            onClick = {
-                                pageInput = (pagerState.currentPage + 1).toString()
-                                moreMenuOpen = false
-                                goToPageDialogOpen = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(khatmLabels.menuTitle) },
-                            onClick = {
-                                moreMenuOpen = false
-                                if (khatmGoal == null) khatmSetupOpen = true else khatmDetailsOpen = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(labels.pageColor) },
-                            onClick = {
-                                moreMenuOpen = false
-                                colorDialogOpen = true
-                            }
-                        )
-                        if (translationOptions.size > 1) {
-                            DropdownMenuItem(
-                                text = { Text(labels.translationPicker) },
-                                onClick = {
-                                    moreMenuOpen = false
-                                    translationDialogOpen = true
-                                }
-                            )
-                        }
-                    }
-                }
-                }
-                // Khatm progress lives inside the app bar so the reader page keeps the full height.
-                val barPlan = khatmPlan
-                if (khatmGoal != null && barPlan != null) {
-                    LinearProgressIndicator(
-                        progress = { barPlan.progress },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(2.dp),
-                        color = Color(0xFFE9C46A),
-                        trackColor = Color(0x33F5EDE2),
-                        gapSize = 0.dp,
-                        drawStopIndicator = {}
-                    )
                 }
             }
         }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             val density = LocalDensity.current
             var playerHeightPx by remember { mutableStateOf(0) }
+            // Keep the outgoing and incoming pages intact through the final animation frame.
+            // Warm the next neighbor only when the reader has been idle for a moment.
+            var preparedCenter by remember(pagerState) { androidx.compose.runtime.mutableIntStateOf(pagerState.currentPage) }
+            LaunchedEffect(pagerState) {
+                snapshotFlow { if (pagerState.isScrollInProgress) null else pagerState.settledPage }
+                    .collectLatest { page ->
+                        if (page != null && page != preparedCenter) {
+                            kotlinx.coroutines.delay(120)
+                            preparedCenter = page
+                        }
+                    }
+            }
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                // While reciting, the page refits above the player instead of hiding its last lines.
+                // Keep the active player's space through focus changes, across its entire slide.
                 contentPadding = PaddingValues(
                     bottom = innerPadding.calculateBottomPadding() + 8.dp +
                         if (ayahState.active) with(density) { playerHeightPx.toDp() } + 8.dp else 0.dp
                 ),
+                // Keep both neighbors ready. Do not construct a second offscreen page mid-drag.
+                beyondViewportPageCount = 1,
                 pageSpacing = 10.dp,
                 key = { it }
             ) { index ->
+                val nearby by remember(pagerState, index) {
+                    androidx.compose.runtime.derivedStateOf {
+                        kotlin.math.abs(index - preparedCenter) <= 1 || index == pagerState.currentPage ||
+                            pagerState.layoutInfo.visiblePagesInfo.any { it.index == index }
+                    }
+                }
+                if (!nearby) return@HorizontalPager
                 QuranPageView(
+                    headerVisible = focusMode,
+                    onToggleFocus = { focusMode = !focusMode },
                     page = loadedCorpus.pages[index],
                     palette = palette,
                     labels = labels,
@@ -436,22 +487,27 @@ fun QuranScreen(
                 )
             }
             ayahState.track?.let { track ->
-                AyahPlayerBar(
-                    surahName = loadedCorpus.surahs.firstOrNull { it.number == track.surah }?.name.orEmpty(),
-                    track = track,
-                    reciterName = if (language == AppLanguage.ARABIC) ayahReciter.arName else ayahReciter.faName,
-                    isLoading = ayahState.isLoading,
-                    isPlaying = ayahState.isPlaying,
-                    labels = labels,
-                    onPrevious = { QuranAyahPlayer.previous(context) },
-                    onPlayPause = QuranAyahPlayer::togglePlayPause,
-                    onNext = { QuranAyahPlayer.next(context) },
-                    onStop = QuranAyahPlayer::stop,
+                QuranFocusBar(
+                    hidden = focusMode,
+                    fromTop = false,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(start = 12.dp, end = 12.dp, bottom = innerPadding.calculateBottomPadding() + 8.dp)
-                        .onSizeChanged { playerHeightPx = it.height }
-                )
+                ) {
+                    AyahPlayerBar(
+                        surahName = loadedCorpus.surahs.firstOrNull { it.number == track.surah }?.name.orEmpty(),
+                        track = track,
+                        reciterName = if (language == AppLanguage.ARABIC) ayahReciter.arName else language.text(ayahReciter.faName),
+                        isLoading = ayahState.isLoading,
+                        isPlaying = ayahState.isPlaying,
+                        labels = labels,
+                        onPrevious = { QuranAyahPlayer.previous(context) },
+                        onPlayPause = QuranAyahPlayer::togglePlayPause,
+                        onNext = { QuranAyahPlayer.next(context) },
+                        onStop = QuranAyahPlayer::stop,
+                        modifier = Modifier.onSizeChanged { playerHeightPx = it.height }
+                    )
+                }
             }
         }
     }
@@ -459,7 +515,8 @@ fun QuranScreen(
     if (goToSurahSheetOpen) {
         SurahPickerSheet(
             surahs = loadedCorpus.surahs,
-            currentSurahNumber = currentSurahNumber,
+            currentSurahNumber = activeSurahNumber
+                ?: loadedCorpus.pages[pagerState.currentPage].verses.firstOrNull()?.surahNumber ?: 1,
             labels = labels,
             onDismiss = { goToSurahSheetOpen = false },
             onSurahSelected = { surah ->
@@ -703,5 +760,33 @@ fun QuranScreen(
                 TextButton(onClick = { noteVerse = null }) { Text(labels.cancel) }
             }
         )
+    }
+}
+
+/** Move the chrome in its own layer. Leave its layout size available to the pager. */
+@Composable
+private fun QuranFocusBar(
+    hidden: Boolean,
+    fromTop: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val progress = animateFloatAsState(
+        targetValue = if (hidden) 1f else 0f,
+        animationSpec = if (hidden) {
+            tween(170, easing = FastOutLinearInEasing)
+        } else {
+            tween(220, easing = LinearOutSlowInEasing)
+        },
+        label = "Quran focus controls"
+    )
+    val accessibility = if (hidden) {
+        Modifier.clearAndSetSemantics { hideFromAccessibility() }
+    } else Modifier
+    val direction = if (fromTop) -1f else 1f
+    Box(modifier.clipToBounds().then(accessibility)) {
+        Box(Modifier.graphicsLayer { translationY = size.height * direction * progress.value }) {
+            content()
+        }
     }
 }

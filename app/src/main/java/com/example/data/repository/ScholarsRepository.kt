@@ -1,9 +1,13 @@
 package com.example.data.repository
 
 import android.content.Context
+import coil.ImageLoader
+import coil.imageLoader
 import com.example.data.model.Lecture
 import com.example.data.model.Scholar
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,27 +22,50 @@ object ScholarsRepository {
     private const val URL_SCHOLARS = "https://api.adhkar.ir/api/scholars"
     private const val PREFS = "scholars"
     private const val KEY_CACHE = "scholars_json"
+    private val refreshLock = Mutex()
+    @Volatile private var catalogue: List<Scholar>? = null
+    @Volatile private var portraits: ImageLoader? = null
+
+    // The panel stores each replacement under a new URL. Share Coil's caches but
+    // skip HTTP expiry checks only for these public, versioned portraits.
+    fun portraitLoader(context: Context): ImageLoader = portraits ?: synchronized(this) {
+        portraits ?: context.applicationContext.imageLoader.newBuilder()
+            .respectCacheHeaders(false)
+            .build().also { portraits = it }
+    }
+
+    fun inMemory(): List<Scholar>? = catalogue
 
     /** Last fetched list, else the bundled one. Never throws. */
-    fun cached(context: Context): List<Scholar> =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CACHE, null)
-            ?.let { runCatching { parse(JSONArray(it)) }.getOrNull() }
-            ?: bundled(context)
+    suspend fun cached(context: Context): List<Scholar> = withContext(Dispatchers.IO) {
+        refreshLock.withLock {
+            catalogue ?: (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CACHE, null)
+                ?.let { runCatching { parse(JSONArray(it)) }.getOrNull() }
+                ?: bundled(context)).also { catalogue = it }
+        }
+    }
 
     /** Fetches the admin-managed list and caches it. Returns null on any failure so the caller keeps what it has. */
-    suspend fun refresh(context: Context): List<Scholar>? = withContext(Dispatchers.IO) {
+    suspend fun refresh(context: Context): List<Scholar>? = refreshLock.withLock {
+        withContext(Dispatchers.IO) { fetch(context) }
+    }
+
+    private fun fetch(context: Context): List<Scholar>? {
         val connection = (URL(URL_SCHOLARS).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
             readTimeout = 15000
             setRequestProperty("Accept", "application/json")
         }
-        try {
-            if (connection.responseCode !in 200..299) return@withContext null
+        return try {
+            if (connection.responseCode !in 200..299) return null
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             val data = JSONObject(body).getJSONArray("data")
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val json = data.toString()
+            if (json == prefs.getString(KEY_CACHE, null)) catalogue?.let { return it }
             val parsed = parse(data)
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CACHE, data.toString()).apply()
-            parsed
+            prefs.edit().putString(KEY_CACHE, json).apply()
+            parsed.also { catalogue = it }
         } catch (e: Exception) {
             null
         } finally {

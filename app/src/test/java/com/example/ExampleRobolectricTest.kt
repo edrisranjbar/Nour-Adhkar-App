@@ -13,9 +13,17 @@ import org.robolectric.annotation.Config
 class ExampleRobolectricTest {
 
   @Test
-  fun `read string from context`() {
+  @Config(qualifiers = "fa-rIR")
+  fun `Persian app name`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
     assertEquals("اذکار نور", appName)
+  }
+
+  @Test
+  @Config(qualifiers = "en-rUS")
+  fun `English app name`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    assertEquals("Nour Adhkar", context.getString(R.string.app_name))
   }
 }

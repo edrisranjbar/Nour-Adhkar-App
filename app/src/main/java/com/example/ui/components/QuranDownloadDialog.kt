@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.media.QuranReciter
 import com.example.ui.language.AppLanguage
@@ -36,9 +35,9 @@ fun QuranDownloadDialog(
 ) {
     val language = LocalAppLanguage.current
     val colors = MaterialTheme.colorScheme
-    val name = if (language == AppLanguage.ARABIC) reciter.arName else reciter.faName
+    val name = if (language == AppLanguage.ARABIC) reciter.arName else language.text(reciter.faName)
     val surah = surahName ?: language.text("سورهٔ ${surahNumber.toPersianDigits()}")
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides LocalAppLanguage.current.layoutDirection) {
         AlertDialog(
             onDismissRequest = onDismiss,
             icon = { Icon(Icons.Default.CloudDownload, null, tint = colors.primary, modifier = Modifier.size(32.dp)) },

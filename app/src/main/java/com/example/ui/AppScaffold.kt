@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.BuildConfig
 import com.example.store.StoreIntents
@@ -50,6 +49,7 @@ fun AppMainScaffold(
     var quranAudioBackTab by remember { mutableStateOf("home") }
     val language = LocalAppLanguage.current
     val currentTab by viewModel.currentTab.collectAsState()
+    val quranFocusMode by viewModel.quranFocusMode.collectAsState()
     LaunchedEffect(context) { com.example.data.repository.AccountRepository.init(context) }
     val accountUser by com.example.data.repository.AccountRepository.user.collectAsState()
     val selectedCategoryId by viewModel.selectedCategoryId.collectAsState()
@@ -102,7 +102,7 @@ fun AppMainScaffold(
     }
 
     // Warm the articles cache so «مقالات» opens instantly, even the first time.
-    LaunchedEffect(Unit) { com.example.data.repository.ArticlesRepository.prefetch(context) }
+    LaunchedEffect(language) { com.example.data.repository.ArticlesRepository.prefetch(context) }
     // New adhkar from the admin panel; checked in the background at most every few hours.
     LaunchedEffect(Unit) { com.example.data.repository.AppAdhkarRepository.refresh(context) }
 
@@ -115,7 +115,7 @@ fun AppMainScaffold(
     }
 
     // Setup RTL top-level scaffold wrapping
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides LocalAppLanguage.current.layoutDirection) {
         availableUpdate?.let { update ->
             UpdateAvailableBottomSheet(
                 update = update,
@@ -149,9 +149,11 @@ fun AppMainScaffold(
                 }
             ) {
             Scaffold(
-                modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                // The reader paints its selected page color behind the status bar.
+                modifier = if (currentTab == "quran") Modifier.fillMaxSize()
+                    else Modifier.fillMaxSize().statusBarsPadding(),
                 topBar = {
-                    AppTopBar(
+                    if (currentTab != "articles") AppTopBar(
                         viewModel = viewModel,
                         currentTab = currentTab,
                         signedIn = accountUser != null,
@@ -164,14 +166,21 @@ fun AppMainScaffold(
                     )
                 },
                 bottomBar = {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = currentTab != "quran" || !quranFocusMode,
+                        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+                        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()
+                    ) {
                     AppBottomBar(
                         currentTab = currentTab,
                         fontScale = fontScale,
                         onSelect = viewModel::selectTab
                     )
+                    }
                 }
             ) { innerPadding ->
                 AppDestinations(
+                    onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
                     currentTab = currentTab,
                     viewModel = viewModel,
                     innerPadding = innerPadding,

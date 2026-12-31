@@ -6,8 +6,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import com.example.ui.language.LocalAppLanguage
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.ui.viewmodel.AdhkarViewModel
 
@@ -15,7 +15,7 @@ import com.example.ui.viewmodel.AdhkarViewModel
 @Composable
 fun AdhkarCollectionsScreen(viewModel: AdhkarViewModel, innerPadding: PaddingValues) {
     val fontScale by viewModel.fontScale.collectAsState()
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides LocalAppLanguage.current.layoutDirection) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 .padding(top = innerPadding.calculateTopPadding()),

@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted: Boolean ->
-        // Permission result handled gracefully
+        if (isGranted) com.example.prayer.AdhanScheduler(this).reschedule()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

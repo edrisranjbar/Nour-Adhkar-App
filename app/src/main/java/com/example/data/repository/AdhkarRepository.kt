@@ -11,14 +11,41 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.Calendar
 
 class AdhkarRepository(
     private val dhikrProgressDao: DhikrProgressDao,
     private val tasbihSessionDao: TasbihSessionDao
 ) {
     private val progressMutex = Mutex()
+    internal fun dayTicker(): Flow<Long> = flow {
+        while (true) {
+            val now = System.currentTimeMillis()
+            emit(now)
+            val next = Calendar.getInstance().apply {
+                timeInMillis = now
+                add(Calendar.DAY_OF_YEAR, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            delay((next - now).coerceIn(1_000L, 60_000L))
+        }
+    }
+    private fun isCurrentProgress(row: DhikrProgressEntity, now: Long = System.currentTimeMillis()): Boolean {
+        if (row.categoryId !in setOf("morning", "evening")) return true
+        val today = Calendar.getInstance().apply { timeInMillis = now }
+        val updated = Calendar.getInstance().apply { timeInMillis = row.lastUpdated }
+        return today.get(Calendar.ERA) == updated.get(Calendar.ERA) &&
+            today.get(Calendar.YEAR) == updated.get(Calendar.YEAR) &&
+            today.get(Calendar.DAY_OF_YEAR) == updated.get(Calendar.DAY_OF_YEAR)
+    }
     // Read on use: admin-panel collections can arrive after the repository is created.
     private val groupedHistoryTitles get() = AdhkarData.categories.associate { it.id to it.title } + mapOf(
         "sleep" to "اذکار خواب"
@@ -26,8 +53,8 @@ class AdhkarRepository(
 
     fun getAdhkarByCategory(categoryId: String): Flow<List<DhikrItem>> {
         val staticList = AdhkarData.adhkarList[categoryId] ?: emptyList()
-        return dhikrProgressDao.getProgressByCategory(categoryId).map { progressEntities ->
-            val progressMap = progressEntities.associate { it.dhikrId to it.currentCount }
+        return combine(dhikrProgressDao.getProgressByCategory(categoryId), dayTicker()) { progressEntities, now ->
+            val progressMap = progressEntities.filter { isCurrentProgress(it, now) }.associate { it.dhikrId to it.currentCount }
             staticList.map { dhikr ->
                 dhikr.copy(currentCount = progressMap[dhikr.id] ?: 0)
             }
@@ -40,10 +67,10 @@ class AdhkarRepository(
 
     suspend fun incrementDhikrCount(categoryId: String, dhikrId: Int, targetCount: Int): Boolean = progressMutex.withLock {
         val id = "${categoryId}_${dhikrId}"
-        val existingProgress = dhikrProgressDao.getProgressById(id)
+        val existingProgress = dhikrProgressDao.getProgressById(id)?.takeIf { isCurrentProgress(it) }
         val categoryItems = AdhkarData.adhkarList[categoryId].orEmpty()
         val progressBeforeIncrement = dhikrProgressDao.getProgressByCategory(categoryId).first()
-            .associateBy { it.dhikrId }
+            .filter { isCurrentProgress(it) }.associateBy { it.dhikrId }
         val wasCategoryCompleted = categoryItems.isNotEmpty() && categoryItems.all { item ->
             (progressBeforeIncrement[item.id]?.currentCount ?: 0) >= item.targetCount
         }
@@ -60,7 +87,7 @@ class AdhkarRepository(
         dhikrProgressDao.insertOrUpdateProgress(progressEntity)
 
         val progressById = dhikrProgressDao.getProgressByCategory(categoryId).first()
-            .associateBy { it.dhikrId }
+            .filter { isCurrentProgress(it) }.associateBy { it.dhikrId }
         val categoryCompleted = categoryItems.isNotEmpty() && categoryItems.all { item ->
             (progressById[item.id]?.currentCount ?: 0) >= item.targetCount
         }
@@ -117,7 +144,7 @@ class AdhkarRepository(
 
     suspend fun decrementDhikrCount(categoryId: String, dhikrId: Int) = progressMutex.withLock {
         val id = "${categoryId}_${dhikrId}"
-        val existingProgress = dhikrProgressDao.getProgressById(id) ?: return@withLock
+        val existingProgress = dhikrProgressDao.getProgressById(id)?.takeIf { isCurrentProgress(it) } ?: return@withLock
         val newCount = (existingProgress.currentCount - 1).coerceAtLeast(0)
 
         if (newCount == 0) {
@@ -133,7 +160,7 @@ class AdhkarRepository(
     }
 
     fun getAllProgress(): Flow<List<DhikrProgressEntity>> {
-        return dhikrProgressDao.getAllProgress()
+        return combine(dhikrProgressDao.getAllProgress(), dayTicker()) { rows, now -> rows.filter { isCurrentProgress(it, now) } }
     }
 
     suspend fun resetAllProgress() {

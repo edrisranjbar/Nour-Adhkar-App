@@ -113,6 +113,7 @@ class PrayerTimesWidgetProvider : AppWidgetProvider() {
 
         private fun build(context: Context, content: PrayerWidgetContent, size: WidgetSize): RemoteViews =
             RemoteViews(context.packageName, size.shape.layout).apply {
+                applyWidgetDirection(context, R.id.prayer_widget_root)
                 val colors = content.colors
                 setInt(R.id.prayer_widget_root, "setBackgroundResource",
                     if (content.dark) R.drawable.bg_prayer_widget_dark else R.drawable.bg_prayer_widget)
@@ -134,6 +135,7 @@ class PrayerTimesWidgetProvider : AppWidgetProvider() {
                     rows.forEach { removeAllViews(it) }
                     content.times.forEachIndexed { index, time ->
                         val cell = RemoteViews(context.packageName, R.layout.widget_prayer_time_cell).apply {
+                            applyWidgetDirection(context, R.id.prayer_cell_root)
                             setTextViewText(R.id.prayer_cell_label, WidgetTypography.vazirmatn(context, time.label, time.active))
                             setTextViewText(R.id.prayer_cell_time, WidgetTypography.vazirmatn(context, time.time, true))
                             setTextColor(R.id.prayer_cell_label, if (time.active) colors.accent else colors.muted)
@@ -191,7 +193,7 @@ private class PrayerWidgetContent(
                 muted = Color.parseColor(if (dark) "#BDC9BF" else "#43493F"),
                 accent = Color.parseColor(if (dark) "#A3D899" else "#3A6931")
             )
-            fun digits(value: String) = value.map {
+            fun digits(value: String) = if (language == AppLanguage.ENGLISH) value else value.map {
                 if (it in '0'..'9') (if (arabic) "٠١٢٣٤٥٦٧٨٩" else "۰۱۲۳۴۵۶۷۸۹")[it - '0'] else it
             }.joinToString("")
             val formatter = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = TimeZone.getTimeZone(settings.zone) }

@@ -28,6 +28,7 @@ import com.example.ui.viewmodel.AdhkarViewModel
 
 @Composable
 fun AppDestinations(
+    onOpenDrawer: () -> Unit,
     currentTab: String,
     viewModel: AdhkarViewModel,
     innerPadding: PaddingValues,
@@ -63,9 +64,10 @@ fun AppDestinations(
                 onContinueWithoutAccount = { viewModel.selectTab("home") }
             )
             "scholars" -> ScholarsScreen(viewModel = viewModel, innerPadding = innerPadding)
-            "articles" -> ArticlesScreen(viewModel = viewModel, innerPadding = innerPadding)
+            "articles" -> ArticlesScreen(onOpenDrawer = onOpenDrawer, viewModel = viewModel, innerPadding = innerPadding)
             "adhkar" -> AdhkarCollectionsScreen(viewModel = viewModel, innerPadding = innerPadding)
             "quran" -> QuranScreen(
+                onFocusModeChanged = viewModel::setQuranFocusMode,
                 innerPadding = innerPadding,
                 onNavigateHome = { viewModel.selectTab("home") },
                 onOpenAudio = onOpenQuranAudio,

@@ -1,6 +1,8 @@
 package com.example.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,7 +10,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.FavoriteBorder
+import com.example.ui.components.DhikrHeart
+import com.example.ui.components.HomeRiveIcon
+import com.example.R
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.IconButton
@@ -88,38 +94,28 @@ fun AppTopBar(
             val unread by com.example.data.repository.AppInboxApi.unreadCount.collectAsState()
             LaunchedEffect(Unit) { com.example.data.repository.AppInboxApi.refreshUnreadCount(context) }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = {
-                onOpenAchievements()
-            }) {
-                Icon(
-                    imageVector = Icons.Default.EmojiEvents,
-                    contentDescription = "نشان‌ها و دستاوردها",
-                    tint = NightBlue
-                )
-            }
-            IconButton(onClick = { viewModel.selectTab("favorites") }) {
-                Icon(
-                    imageVector = Icons.Default.FavoriteBorder,
-                    contentDescription = "علاقه‌مندی‌ها",
-                    tint = NightBlue
-                )
-            }
-            IconButton(onClick = { viewModel.selectTab("app_inbox") }) {
-                androidx.compose.material3.BadgedBox(
-                    badge = {
-                        if (unread > 0) {
-                            androidx.compose.material3.Badge {
-                                Text(if (unread > 99) "۹۹+" else unread.toPersianDigits())
-                            }
-                        }
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Notifications,
-                        contentDescription = if (unread > 0) "پیام‌ها، ${unread.toPersianDigits()} خوانده‌نشده" else "پیام‌ها",
-                        tint = NightBlue
-                    )
+            // Keep the click target above the native Rive view so it receives center taps.
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                HomeRiveIcon(R.raw.home_trophy, R.raw.home_trophy_dark, "Trophy") {
+                    Icon(Icons.Default.EmojiEvents, null, tint = NightBlue)
                 }
+                IconButton(onClick = onOpenAchievements, modifier = Modifier.semantics {
+                    contentDescription = "نشان‌ها و دستاوردها"
+                }) {}
+            }
+            DhikrHeart(viewModel)
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                HomeRiveIcon(R.raw.home_bell, R.raw.home_bell_dark, "Bell") {
+                    Icon(Icons.Default.Notifications, null, tint = NightBlue)
+                }
+                if (unread > 0) {
+                    androidx.compose.material3.Badge(Modifier.align(Alignment.TopEnd).padding(top = 3.dp)) {
+                        Text(if (unread > 99) "۹۹+" else unread.toPersianDigits())
+                    }
+                }
+                IconButton(onClick = { viewModel.selectTab("app_inbox") }, modifier = Modifier.semantics {
+                    contentDescription = if (unread > 0) "پیام‌ها، ${unread.toPersianDigits()} خوانده‌نشده" else "پیام‌ها"
+                }) {}
             }
         }
     }
