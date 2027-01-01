@@ -16,7 +16,8 @@ internal class AdhkarSearchIndex(
     categories: List<Category>,
     items: Map<String, List<DhikrItem>>,
     translateTitle: (String) -> String,
-    includePersianTranslation: Boolean
+    includePersianTranslation: Boolean,
+    localizedContent: (DhikrItem) -> String? = { null }
 ) {
     private data class IndexedDhikr(val item: DhikrItem, val text: List<String>)
     private data class Entry(
@@ -31,6 +32,7 @@ internal class AdhkarSearchIndex(
         val adhkar = items[category.id].orEmpty().map { item ->
             val text = listOfNotNull(
                 item.arabicText,
+                localizedContent(item),
                 item.persianTranslation.takeIf { includePersianTranslation }
             ).map(::normalizeSearch)
             IndexedDhikr(item, text)

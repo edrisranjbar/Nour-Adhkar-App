@@ -51,3 +51,9 @@ Preserve positional placeholders when adding a phrase. Arabic recitations stay i
 typesetting on the Quran page. English readers get the Rowwad translation and Arabic tafsir options.
 The app requests `/api/app-articles?locale=en` and stores this feed independently of the Persian cache.
 Only published English articles appear. Deploy the corresponding website API before shipping the app.
+
+### English duas and adhkar
+
+EnglishAdhkar.kt pairs each original Arabic recitation with a short editorial name and an English rendering of its meaning. Repeated item IDs are local to collections, so the built-in lookup uses the Arabic text. The published collection lookup also checks the server item ID to distinguish uses of the same words. Keep the Arabic key identical to the content and add the source note to englishDhikrSources. Add published collection names and descriptions to EnglishCatalog. New or revised server texts need matching translations before rollout. Unknown texts stay in Arabic without borrowing another item's meaning.
+
+Search indexes names and meanings alongside Arabic in English mode. The counter, favorites, shared text and cards, daily dhikr notification and preset tasbih phrases use the selected language. Custom tasbih phrases remain as entered.

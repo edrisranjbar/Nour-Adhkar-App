@@ -1,6 +1,7 @@
 package com.example.notifications
 import com.example.ui.language.text
 
+import com.example.ui.language.english
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -120,7 +121,14 @@ class ReminderReceiver : BroadcastReceiver() {
             else -> {
                 val dhikr = AdhkarData.adhkarList["daily"]?.randomOrNull()
                 val intro = "دل‌ها با یاد الهی به آرامش حقیقی می‌رسند. یادآوری تلاوت اذکار روزانه:"
-                val content = dhikr?.let { if (language.showPersianTranslation) "«${it.arabicText}»\n\nترجمه: ${it.persianTranslation}" else "«${it.arabicText}»" }
+                val content = dhikr?.let { item ->
+                    val english = item.english(language)
+                    when {
+                        english != null -> "${english.name}\n\n«${item.arabicText}»\n\n${english.meaning}"
+                        language.showPersianTranslation -> "«${item.arabicText}»\n\nترجمه: ${item.persianTranslation}"
+                        else -> "«${item.arabicText}»"
+                    }
+                }
                     ?: "ألا بذکر الله تطمئن القلوب..."
                 Triple(
                     "✨ اذکار نور: آرامش روزانه",

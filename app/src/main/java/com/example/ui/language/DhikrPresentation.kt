@@ -7,6 +7,7 @@ import com.example.share.appShareFooter
 /** Source metadata only; never applied to the original Quran or adhkar text. */
 fun AppLanguage.reference(source: String): String {
     if (this == AppLanguage.ENGLISH) {
+        englishDhikrSources[source]?.let { return it }
         return source.split("؛ ").joinToString(" · ") { part ->
             val citation = ENGLISH_CITATIONS.entries.fold(part) { result, (original, translated) ->
                 result.replace(original, translated)
@@ -95,9 +96,10 @@ private val KURDISH_CITATION_WORDS = linkedMapOf(
 )
 
 fun DhikrItem.shareText(language: AppLanguage): String = buildString {
+    english(language)?.let { appendLine(it.name); appendLine() }
     append(arabicText.trim())
-    if (language.showPersianTranslation && persianTranslation.isNotBlank()) {
-        append("\n\n"); append(persianTranslation.trim())
+    meaning(language)?.let {
+        append("\n\n"); append(it.trim())
     }
     if (source.isNotBlank()) { append("\n\n"); append(language.reference(source.trim())) }
     append("\n\n"); append(appShareFooter(language))
@@ -105,9 +107,9 @@ fun DhikrItem.shareText(language: AppLanguage): String = buildString {
 
 /** Image-card version of [shareText]; the store link is printed on the card itself. */
 fun DhikrItem.shareCard(language: AppLanguage): ShareCardSpec = ShareCardSpec(
-    eyebrow = language.text("ذکری برای امروز"),
+    eyebrow = english(language)?.name ?: language.text("ذکری برای امروز"),
     headline = arabicText.trim(),
     headlineIsArabic = true,
-    body = persianTranslation.trim().takeIf { language.showPersianTranslation && it.isNotBlank() },
+    body = meaning(language)?.trim(),
     appName = language.text("اذکار نور")
 )

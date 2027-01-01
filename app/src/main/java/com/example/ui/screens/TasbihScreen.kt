@@ -63,6 +63,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import com.example.ui.language.LocalAppLanguage
+import com.example.ui.language.englishTasbih
+import com.example.ui.language.AppLanguage
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -334,7 +336,13 @@ fun TasbihScreen(
                                 .padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
+                            val english = if (LocalAppLanguage.current == AppLanguage.ENGLISH) {
+                                englishTasbih[selectedDhikr]
+                            } else null
+                            english?.let {
+                                Text(it.name, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                            }
+                            androidx.compose.material3.Text(
                                 text = selectedDhikr,
                                 fontFamily = AmiriQuran,
                                 fontSize = (22 * fontScale).sp,
@@ -343,6 +351,9 @@ fun TasbihScreen(
                                 textAlign = TextAlign.Center
                             )
 
+                            english?.let {
+                                Text(it.meaning, fontSize = (14 * fontScale).sp, textAlign = TextAlign.Center)
+                            }
                             Spacer(modifier = Modifier.height(12.dp))
 
                             IconButton(

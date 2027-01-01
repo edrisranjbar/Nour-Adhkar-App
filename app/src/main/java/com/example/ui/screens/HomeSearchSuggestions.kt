@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.language.english
+import com.example.ui.language.LocalAppLanguage
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -89,11 +91,12 @@ internal fun HomeSearchSuggestions(
                                     fontSize = (14 * fontScale).sp,
                                     color = MaterialTheme.colorScheme.primary
                                 )
-                                val detail = preview?.arabicText ?: category.description
+                                val english = preview?.english(LocalAppLanguage.current)
+                                val detail = english?.name ?: preview?.arabicText ?: category.description
                                 if (detail.isNotBlank()) {
                                     Text(
                                         text = detail,
-                                        fontFamily = if (preview != null) AmiriQuran else null,
+                                        fontFamily = if (preview != null && english == null) AmiriQuran else null,
                                         fontSize = ((if (preview != null) 16 else 12) * fontScale).sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,

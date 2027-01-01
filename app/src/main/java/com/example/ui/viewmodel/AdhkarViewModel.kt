@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import com.example.ui.language.english
 import android.app.Application
 import android.content.Context
 import android.media.AudioManager
@@ -328,7 +329,9 @@ class AdhkarViewModel(application: Application) : AndroidViewModel(application) 
 
     private val searchIndex = snapshotFlow { AdhkarData.categories to AdhkarData.adhkarList }
         .combine(_appLanguage) { (categories, items), language ->
-            AdhkarSearchIndex(categories, items, language::text, language.showPersianTranslation)
+            AdhkarSearchIndex(categories, items, language::text, language.showPersianTranslation) { item ->
+                item.english(language)?.let { "${it.name} ${it.meaning}" }
+            }
         }
 
     internal val searchResults = _searchQuery.combine(searchIndex) { query, index -> index.search(query) }
