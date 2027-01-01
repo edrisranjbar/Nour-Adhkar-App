@@ -895,9 +895,9 @@ GPS یا مکان‌یابی شبکه در دسترس نیست؛ تنظیمات 
 پیام شما|Your message
 ارسال انجام نشد. اتصال اینترنت را بررسی کنید.|Couldn’t send your message. Check your internet connection.
 در حال ارسال…|Sending…
-همراه عبادت روزانه|Daily worship companion
+همراه عبادت روزانه|Daily worship
 مراحل گشوده‌شده|Levels unlocked
-هنوز قفل|Still locked
+هنوز قفل|Locked
 هدف بعدی|Next goal
 هنوز پیامی دریافت نکرده‌اید.|No messages yet.
 علامت‌گذاری به‌عنوان خوانده‌شده|Mark as read

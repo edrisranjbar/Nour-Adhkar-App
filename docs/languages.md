@@ -57,3 +57,5 @@ Only published English articles appear. Deploy the corresponding website API bef
 EnglishAdhkar.kt pairs each original Arabic recitation with a short editorial name and an English rendering of its meaning. Repeated item IDs are local to collections, so the built-in lookup uses the Arabic text. The published collection lookup also checks the server item ID to distinguish uses of the same words. Keep the Arabic key identical to the content and add the source note to englishDhikrSources. Add published collection names and descriptions to EnglishCatalog. New or revised server texts need matching translations before rollout. Unknown texts stay in Arabic without borrowing another item's meaning.
 
 Search indexes names and meanings alongside Arabic in English mode. The counter, favorites, shared text and cards, daily dhikr notification and preset tasbih phrases use the selected language. Custom tasbih phrases remain as entered.
+
+Badge summaries, remaining goals, progress and share captions use AchievementLabels.kt. Keep English singular and plural units in sync with the three badge types.

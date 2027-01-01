@@ -70,7 +70,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -80,6 +79,12 @@ import com.example.share.ShareCardSpec
 import com.example.share.appShareFooter
 import com.example.share.shareAppCardImage
 import com.example.ui.language.AppLanguage
+import com.example.ui.language.badgeCount
+import com.example.ui.language.badgeRemaining
+import com.example.ui.language.badgeProgress
+import com.example.ui.language.badgeLevel
+import com.example.ui.language.badgeSummary
+import com.example.ui.language.badgeTotal
 import com.example.ui.language.LocalAppLanguage
 import com.example.ui.language.text
 import androidx.compose.runtime.rememberCoroutineScope
@@ -234,7 +239,7 @@ fun AchievementsScreen(
 
 @Composable
 private fun AchievementsTopBar(onBack: () -> Unit) {
-    Box(modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp)) {
+    Box(modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp)) {
         Surface(
             modifier = Modifier.align(Alignment.CenterStart).size(40.dp),
             shape = RoundedCornerShape(12.dp),
@@ -247,7 +252,8 @@ private fun AchievementsTopBar(onBack: () -> Unit) {
         }
         Text(
             "نشان‌ها و دستاوردها",
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 44.dp),
+            textAlign = TextAlign.Center,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = AchievementText
@@ -286,7 +292,7 @@ private fun AchievementSummary(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(unlockedLevels.toPersianDigits(), fontSize = 26.sp, fontWeight = FontWeight.Black, color = Color.White)
                             Text(
-                                "از ${totalLevels.toPersianDigits()}",
+                                LocalAppLanguage.current.badgeTotal(totalLevels),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.9f)
                             )
@@ -319,7 +325,10 @@ private fun AchievementSummary(
                             color = Color.White
                         )
                         Text(
-                            "${(next.nextTarget - next.progress).coerceAtLeast(0).toPersianDigits()} ${next.unit} مانده",
+                            LocalAppLanguage.current.badgeRemaining(
+                                (next.nextTarget - next.progress).coerceAtLeast(0), next.unit
+                            ),
+                            modifier = Modifier.padding(start = 8.dp),
                             style = MaterialTheme.typography.labelLarge,
                             color = RewardGold,
                             fontWeight = FontWeight.Bold
@@ -342,7 +351,7 @@ private fun SummaryStat(icon: ImageVector, label: String, value: String, tint: C
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
         Spacer(Modifier.size(6.dp))
-        Text("$label: $value", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
+        Text(LocalAppLanguage.current.badgeSummary(label, value), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
     }
 }
 
@@ -438,8 +447,6 @@ private fun AchievementTile(achievement: Achievement, onClick: () -> Unit) {
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = AchievementText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
             Text(
@@ -447,8 +454,6 @@ private fun AchievementTile(achievement: Achievement, onClick: () -> Unit) {
                 modifier = Modifier.heightIn(min = 36.dp).padding(top = 4.dp, start = 3.dp, end = 3.dp),
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                     color = AchievementMuted
             )
@@ -508,7 +513,7 @@ private fun AchievementDetailScreen(achievement: Achievement, onDismiss: () -> U
                     Box(Modifier.fillMaxWidth().height(285.dp).background(AchievementEmeraldDark)) {
                         Image(
                             painter = painterResource(achievement.artwork),
-                            contentDescription = achievement.title,
+                            contentDescription = LocalAppLanguage.current.text(achievement.title),
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
@@ -530,7 +535,7 @@ private fun AchievementDetailScreen(achievement: Achievement, onDismiss: () -> U
                                 Text(
                                     if (achievement.complete) "دستاورد کامل"
                                     else if (achievement.unlockedLevel == 0) "هنوز قفل است"
-                                    else "مرحله ${achievement.unlockedLevel.toPersianDigits()} از ۳",
+                                    else LocalAppLanguage.current.badgeLevel(achievement.unlockedLevel, achievement.levels.size),
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                                     color = achievement.color,
                                     fontWeight = FontWeight.Bold,
@@ -626,7 +631,7 @@ private fun AchievementDetailScreen(achievement: Achievement, onDismiss: () -> U
                             scope.launch {
                                 shareAchievement(
                                     context, language, achievement,
-                                    "${achievement.progress.toPersianDigits()} ${language.text(achievement.unit)}"
+                                    language.badgeCount(achievement.progress, achievement.unit)
                                 )
                             }
                         }) {
@@ -649,10 +654,11 @@ private fun AchievementProgressCard(achievement: Achievement) {
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("پیشرفت فعلی", fontSize = 12.sp, color = AchievementMuted)
-                Spacer(Modifier.weight(1f))
+                Text("پیشرفت فعلی", Modifier.weight(1f).padding(end = 8.dp), fontSize = 12.sp, color = AchievementMuted)
                 Text(
-                    "${achievement.progress.toPersianDigits()} / ${achievement.nextTarget.toPersianDigits()} ${achievement.unit}",
+                    LocalAppLanguage.current.badgeProgress(
+                        achievement.progress, achievement.nextTarget, achievement.unit
+                    ),
                     color = achievement.color,
                     fontWeight = FontWeight.Bold
                 )
@@ -741,7 +747,7 @@ private fun AchievementCelebrationScreen(achievement: Achievement, onDismiss: ()
                 Text("یک مرحله جدید باز شد", modifier = Modifier.padding(top = 6.dp), color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp)
                 Text(achievement.title, modifier = Modifier.padding(top = 12.dp), color = RewardGold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "مرحله ${achievement.unlockedLevel.toPersianDigits()} از ۳",
+                    LocalAppLanguage.current.badgeLevel(achievement.unlockedLevel, achievement.levels.size),
                     modifier = Modifier.padding(top = 5.dp),
                     color = Color.White.copy(alpha = 0.88f)
                 )
@@ -750,7 +756,7 @@ private fun AchievementCelebrationScreen(achievement: Achievement, onDismiss: ()
                         scope.launch {
                             shareAchievement(
                                 context, language, achievement,
-                                language.text("مرحله ${achievement.unlockedLevel.toPersianDigits()} از ۳")
+                                language.badgeLevel(achievement.unlockedLevel, achievement.levels.size)
                             )
                         }
                     },
