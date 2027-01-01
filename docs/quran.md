@@ -156,3 +156,7 @@ The shared image-card footer places the Nour Adhkar logo and app name on the phy
 Keep the source header, every verse and the accompanying footnotes. Newlines inside each entry
 are encoded as literal `\n` sequences and restored when loading. Before publishing, check for
 updates at https://quranenc.com/check/english_rwwad/v1.0.22-csv.1 and keep the credit in sync.
+
+## Mushaf page direction
+
+The Mushaf pager always uses RTL layout, including in English and focus mode. Swipe right from page 1 to page 2 and left to return. The surrounding controls and verse translation sheets follow the interface language. Page numbers, bookmarks and saved reading positions keep their original order.

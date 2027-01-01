@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.automirrored.filled.ShortText
 import com.example.ui.language.reference
 
+import com.example.ui.language.english
+import com.example.ui.language.meaning
 import androidx.compose.animation.animateColorAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -575,11 +577,23 @@ fun DhikrItemCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            val english = item.english(language)
+            english?.let {
+                Text(
+                    text = it.name, modifier = Modifier.fillMaxWidth(),
+                    fontWeight = FontWeight.SemiBold, fontSize = (16 * fontScale).sp,
+                    lineHeight = (23 * fontScale).sp, color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Start
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+
             // Arabic Text
             val arabicDisplay = item.arabicText.ifBlank { "متن ذکر در دسترس نیست" }.toPersianDigits()
-            Text(
+            androidx.compose.material3.Text(
                 text = arabicDisplay,
                 style = MaterialTheme.typography.titleLarge.copy(
+                    textDirection = androidx.compose.ui.text.style.TextDirection.Rtl,
                     fontFamily = AmiriQuran,
                     fontSize = (21 * fontScale).sp,
                     lineHeight = (40 * fontScale).sp,
@@ -591,32 +605,29 @@ fun DhikrItemCard(
             )
 
             Spacer(modifier = Modifier.height(14.dp))
-            if (language.showPersianTranslation) {
-            HorizontalDivider(color = SoftBorder, thickness = 1.dp)
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Persian Translation
-            val persianDisplay = item.persianTranslation.ifBlank { "ترجمه ذکر در دسترس نیست" }.toPersianDigits()
-            Text(
-                text = persianDisplay,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = (13.5 * fontScale).sp,
-                    lineHeight = (22 * fontScale).sp,
-                    color = TextPersian
-                ),
-                textAlign = TextAlign.Justify,
-                modifier = Modifier.fillMaxWidth()
-            )
+            item.meaning(language)?.let { translation ->
+                HorizontalDivider(color = SoftBorder, thickness = 1.dp)
+                Spacer(modifier = Modifier.height(12.dp))
+                androidx.compose.material3.Text(
+                    text = if (english != null) translation else translation.toPersianDigits(),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = (13.5 * fontScale).sp,
+                        lineHeight = (22 * fontScale).sp,
+                        color = TextPersian
+                    ),
+                    textAlign = if (english != null) TextAlign.Start else TextAlign.Justify,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
             if (showSource && item.source.isNotBlank()) {
                 Spacer(modifier = Modifier.height(9.dp))
                 Text(
-                    text = language.reference(item.source.toPersianDigits()),
+                    text = language.reference(if (english != null) item.source else item.source.toPersianDigits()),
                     fontSize = (10.5 * fontScale).sp,
                     lineHeight = (17 * fontScale).sp,
                     fontWeight = FontWeight.SemiBold,
                     color = SunGold,
-                    textAlign = TextAlign.Right,
+                    textAlign = TextAlign.Start,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

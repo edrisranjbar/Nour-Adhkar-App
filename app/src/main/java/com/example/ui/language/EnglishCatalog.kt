@@ -3,6 +3,12 @@ package com.example.ui.language
 /** English UI only. Keep model keys and the original Arabic recitations intact. */
 object EnglishCatalog {
     private val catalog = PhraseCatalog(localizeDigits = PhraseCatalog::latinDigits, source = listOf("""
+دعاهای باد و باران|Duas for wind and rain
+دعای وزیدن باد، هنگام بارش و پس از باران؛ هر دعا برای موقعیت خودش است، نه یک ورد روزانهٔ پیوسته.|For windy weather, when rain falls and after it stops. Choose the dua for the occasion.
+عطسه و پاسخ آن|Sneezing and how to respond
+ذکر عطسه‌کننده، پاسخ شنونده و جواب عطسه‌کننده؛ این سه عبارت را اشخاص مربوط در موقعیت خود می‌گویند.|What to say when you sneeze, how to respond and how to reply to the blessing.
+عیادت بیمار و دعای شفا|Visiting the sick and praying for healing
+دعاهای صحیح هنگام عیادت و برای شفای بیمار؛ دعا جایگزین مراجعه به پزشک و درمان نیست.|Prayers for visiting the sick and asking for healing. Continue to seek medical care and treatment.
 ارسال پیام|Send feedback
 موقعیت را در پایین همین صفحه انتخاب کنید.|Choose a location at the bottom of this page.
 موقعیت دریافت شد؛ منطقه زمانی از گوشی گرفته شده است. آن را بررسی کنید.|Location found. Check the time zone taken from your phone.
@@ -889,9 +895,9 @@ GPS یا مکان‌یابی شبکه در دسترس نیست؛ تنظیمات 
 پیام شما|Your message
 ارسال انجام نشد. اتصال اینترنت را بررسی کنید.|Couldn’t send your message. Check your internet connection.
 در حال ارسال…|Sending…
-همراه عبادت روزانه|Daily worship companion
+همراه عبادت روزانه|Daily worship
 مراحل گشوده‌شده|Levels unlocked
-هنوز قفل|Still locked
+هنوز قفل|Locked
 هدف بعدی|Next goal
 هنوز پیامی دریافت نکرده‌اید.|No messages yet.
 علامت‌گذاری به‌عنوان خوانده‌شده|Mark as read

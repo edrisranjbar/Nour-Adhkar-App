@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.language.english
+import com.example.ui.language.meaning
+import com.example.ui.language.LocalAppLanguage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,10 +79,14 @@ fun FavoritesScreen(viewModel: AdhkarViewModel, innerPadding: PaddingValues) {
                             Icon(Icons.Default.Favorite, "حذف از علاقه‌مندی‌ها", tint = androidx.compose.ui.graphics.Color(0xFFE05263))
                         }
                     }
-                    Text(item.arabicText, color = TextArabic, fontFamily = AmiriQuran, fontWeight = FontWeight.Bold, fontSize = (19 * fontScale).sp, lineHeight = (34 * fontScale).sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    val language = LocalAppLanguage.current
+                    item.english(language)?.let {
+                        Text(it.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
+                    }
+                    androidx.compose.material3.Text(item.arabicText, color = TextArabic, fontFamily = AmiriQuran, fontWeight = FontWeight.Bold, fontSize = (19 * fontScale).sp, lineHeight = (34 * fontScale).sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    if (com.example.ui.language.LocalAppLanguage.current.showPersianTranslation) {
-                        Text(item.persianTranslation, color = TextPersian, fontSize = (13 * fontScale).sp, lineHeight = (21 * fontScale).sp, textAlign = TextAlign.Right, modifier = Modifier.fillMaxWidth())
+                    item.meaning(language)?.let { meaning ->
+                        androidx.compose.material3.Text(meaning, color = TextPersian, fontSize = (13 * fontScale).sp, lineHeight = (21 * fontScale).sp, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
