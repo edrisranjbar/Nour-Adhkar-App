@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.zIndex
@@ -67,9 +68,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -446,45 +449,48 @@ fun QuranScreen(
                         }
                     }
             }
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-                // Keep the active player's space through focus changes, across its entire slide.
-                contentPadding = PaddingValues(
-                    bottom = innerPadding.calculateBottomPadding() + 8.dp +
-                        if (ayahState.active) with(density) { playerHeightPx.toDp() } + 8.dp else 0.dp
-                ),
-                // Keep both neighbors ready. Do not construct a second offscreen page mid-drag.
-                beyondViewportPageCount = 1,
-                pageSpacing = 10.dp,
-                key = { it }
-            ) { index ->
-                val nearby by remember(pagerState, index) {
-                    androidx.compose.runtime.derivedStateOf {
-                        kotlin.math.abs(index - preparedCenter) <= 1 || index == pagerState.currentPage ||
-                            pagerState.layoutInfo.visiblePagesInfo.any { it.index == index }
+            // The Mushaf opens right to left, regardless of the interface language.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    // Keep the active player's space through focus changes, across its entire slide.
+                    contentPadding = PaddingValues(
+                        bottom = innerPadding.calculateBottomPadding() + 8.dp +
+                            if (ayahState.active) with(density) { playerHeightPx.toDp() } + 8.dp else 0.dp
+                    ),
+                    // Keep both neighbors ready. Do not construct a second offscreen page mid-drag.
+                    beyondViewportPageCount = 1,
+                    pageSpacing = 10.dp,
+                    key = { it }
+                ) { index ->
+                    val nearby by remember(pagerState, index) {
+                        androidx.compose.runtime.derivedStateOf {
+                            kotlin.math.abs(index - preparedCenter) <= 1 || index == pagerState.currentPage ||
+                                pagerState.layoutInfo.visiblePagesInfo.any { it.index == index }
+                        }
                     }
+                    if (!nearby) return@HorizontalPager
+                    QuranPageView(
+                        headerVisible = focusMode,
+                        onToggleFocus = { focusMode = !focusMode },
+                        page = loadedCorpus.pages[index],
+                        palette = palette,
+                        labels = labels,
+                        highlights = highlights,
+                        notes = notes,
+                        playingVerseId = ayahState.verseId,
+                        searchFocusedVerseId = searchFocusedVerse?.takeIf { it.pageNumber == index + 1 }?.id,
+                        focusedSurahNumber = focusedSurahNumber,
+                        onOpenSurahPicker = { goToSurahSheetOpen = true },
+                        onOpenPagePicker = {
+                            pageInput = (pagerState.currentPage + 1).toString()
+                            goToPageDialogOpen = true
+                        },
+                        onSurahFocused = { focusedSurahNumber = null },
+                        onVerseSelected = { selectedVerse = it }
+                    )
                 }
-                if (!nearby) return@HorizontalPager
-                QuranPageView(
-                    headerVisible = focusMode,
-                    onToggleFocus = { focusMode = !focusMode },
-                    page = loadedCorpus.pages[index],
-                    palette = palette,
-                    labels = labels,
-                    highlights = highlights,
-                    notes = notes,
-                    playingVerseId = ayahState.verseId,
-                    searchFocusedVerseId = searchFocusedVerse?.takeIf { it.pageNumber == index + 1 }?.id,
-                    focusedSurahNumber = focusedSurahNumber,
-                    onOpenSurahPicker = { goToSurahSheetOpen = true },
-                    onOpenPagePicker = {
-                        pageInput = (pagerState.currentPage + 1).toString()
-                        goToPageDialogOpen = true
-                    },
-                    onSurahFocused = { focusedSurahNumber = null },
-                    onVerseSelected = { selectedVerse = it }
-                )
             }
             ayahState.track?.let { track ->
                 QuranFocusBar(
